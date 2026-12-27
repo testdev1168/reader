@@ -158,7 +158,7 @@ export function PdfPanel(props: PdfPanelProps) {
   const selectedSet = new Set(selectedPages);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
+    <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 md:min-h-0 md:flex-1">
       {!doc ? (
         <>
           <div
@@ -179,7 +179,7 @@ export function PdfPanel(props: PdfPanelProps) {
               handleFiles(e.dataTransfer.files);
             }}
             className={cx(
-              'flex min-h-64 flex-1 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors',
+              'flex min-h-64 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors md:flex-1',
               dragging
                 ? 'border-cyan-400 bg-cyan-500/10'
                 : 'border-slate-700 bg-slate-950/40 hover:border-slate-500',

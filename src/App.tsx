@@ -173,14 +173,14 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex min-h-dvh flex-col md:h-dvh">
       <Header
         hasApiKey={!!apiKey}
         onOpenApiKey={() => setApiModalOpen(true)}
         onInstall={handleInstall}
       />
-      <main className="mx-auto grid w-full max-w-[1600px] min-h-0 flex-1 grid-cols-1 gap-4 p-4 max-md:overflow-y-auto max-md:pb-28 md:grid-cols-12 md:overflow-hidden">
-        <section className="flex min-h-0 flex-col md:col-span-5">
+      <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-4 pb-28 md:min-h-0 md:flex-1 md:grid md:grid-cols-12 md:overflow-hidden md:p-4">
+        <section className="flex flex-col md:col-span-5 md:min-h-0">
           <PdfPanel
             doc={pdf.doc}
             fileName={pdf.fileName}
@@ -212,7 +212,7 @@ export default function App() {
             onExtract={handleExtract}
           />
         </section>
-        <section className="flex min-h-0 flex-col max-md:min-h-[70vh] md:col-span-7">
+        <section className="flex flex-col md:col-span-7 md:min-h-0">
           <ViewerPanel
             tab={tab}
             onTabChange={setTab}
