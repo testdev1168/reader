@@ -93,7 +93,7 @@ export async function extractMarkdownFromImage(
             ],
           },
         ],
-        temperature: 0.1,
+        temperature: model.startsWith('mistral-5') ? 1.0 : 0.1,
       }),
       signal,
     });

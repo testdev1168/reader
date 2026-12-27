@@ -238,7 +238,7 @@ export function ViewerPanel({
                 실패한 {failedCount}개 페이지만 재시도
               </button>
               {errorMessages.slice(0, 2).map((message, i) => (
-                <p key={i} className="truncate text-[11px] text-rose-400/80" title={message}>
+                <p key={i} className="whitespace-pre-wrap break-words text-[11px] text-rose-400/80" title={message}>
                   {message}
                 </p>
               ))}
