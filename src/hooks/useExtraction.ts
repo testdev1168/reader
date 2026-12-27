@@ -3,7 +3,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { ExtractUnit, RenderOptions, ToastType } from '../types';
 import { renderUnitJpegBase64 } from '../lib/pdf';
 import type { PageCanvasCache } from '../lib/pdf';
-import { extractMarkdownFromImage } from '../lib/gemini';
+import { extractMarkdownFromImage } from '../lib/mistral';
 import { delay } from '../lib/utils';
 
 interface Params {

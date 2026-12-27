@@ -34,8 +34,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
-            // Gemini API 호출은 항상 네트워크 우선(캐시하지 않음)
-            urlPattern: ({ url }) => url.hostname === 'generativelanguage.googleapis.com',
+            // Mistral API 호출은 항상 네트워크 우선(캐시하지 않음)
+            urlPattern: ({ url }) => url.hostname === 'api.mistral.ai',
             handler: 'NetworkOnly',
           },
         ],

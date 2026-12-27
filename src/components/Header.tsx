@@ -33,7 +33,7 @@ export function Header({ hasApiKey, onOpenApiKey, onInstall }: HeaderProps) {
           <span
             className={cx('h-1.5 w-1.5 rounded-full', hasApiKey ? 'bg-emerald-400' : 'bg-amber-400')}
           />
-          <span className="hidden sm:inline">{hasApiKey ? 'Gemini API 연결됨' : 'API 키 필요'}</span>
+          <span className="hidden sm:inline">{hasApiKey ? 'Mistral API 연결됨' : 'API 키 필요'}</span>
           <KeyRound className="h-3.5 w-3.5 sm:hidden" />
         </button>
         <button

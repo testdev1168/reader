@@ -1,8 +1,8 @@
 import type { ReaderSettings } from '../types';
-import { DEFAULT_MODEL } from './gemini';
+import { DEFAULT_MODEL } from './mistral';
 
-const API_KEY_STORAGE = 'booktomd:gemini-api-key';
-const MODEL_STORAGE = 'booktomd:gemini-model';
+const API_KEY_STORAGE = 'booktomd:mistral-api-key';
+const MODEL_STORAGE = 'booktomd:mistral-model';
 const READER_STORAGE = 'booktomd:reader-settings';
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
