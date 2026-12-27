@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Loader2, Trash2, X } from 'lucide-react';
-import { MODEL_OPTIONS, validateApiKey } from '../lib/gemini';
+import { MODEL_OPTIONS, validateApiKey } from '../lib/mistral';
 import { cx } from '../lib/utils';
 
 interface ApiKeyModalProps {
@@ -50,7 +50,7 @@ export function ApiKeyModal({ open, apiKey, model, onClose, onSave }: ApiKeyModa
         <div className="mb-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-100">
             <KeyRound className="h-5 w-5 text-cyan-400" />
-            Gemini API 설정
+            Mistral API 설정
           </h2>
           <button
             type="button"
@@ -71,7 +71,7 @@ export function ApiKeyModal({ open, apiKey, model, onClose, onSave }: ApiKeyModa
               setKeyInput(e.target.value);
               setTestResult(null);
             }}
-            placeholder="AIza..."
+            placeholder="Mistral API 키 입력"
             autoFocus
             autoComplete="off"
             spellCheck={false}
@@ -114,16 +114,16 @@ export function ApiKeyModal({ open, apiKey, model, onClose, onSave }: ApiKeyModa
         )}
 
         <p className="mt-4 text-xs leading-relaxed text-slate-500">
-          키는 브라우저 localStorage에만 저장되며, Gemini API 호출 시에만 사용됩니다.{' '}
+          키는 브라우저 localStorage에만 저장되며, Mistral API 호출 시에만 사용됩니다.{' '}
           <a
-            href="https://aistudio.google.com/app/apikey"
+            href="https://console.mistral.ai/api-keys"
             target="_blank"
             rel="noreferrer"
             className="text-cyan-400 underline underline-offset-2 hover:text-cyan-300"
           >
-            Google AI Studio
+            Mistral Console
           </a>
-          에서 무료로 발급받을 수 있습니다.
+          에서 발급받을 수 있습니다. 이미지 입력을 지원하는 Vision 모델을 선택해 주세요.
         </p>
 
         <div className="mt-5 flex items-center gap-2">

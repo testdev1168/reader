@@ -6,9 +6,9 @@
 
 - **PDF 입력 및 페이지 관리**: 드래그 앤 드롭 업로드, `pdfjs-dist` 썸네일 렌더링, 페이지 범위 지정(`1-5`, `10, 12`), 전체 선택/해제
 - **스캔 PDF 전처리**: 2쪽 펼침 스캔 좌/우 분할(분할선 비율 미세 조정), 고대비/그림자 완화 필터
-- **Gemini API 텍스트 추출**: 브라우저에서 직접 호출(API 키는 localStorage에만 저장), 선택한 페이지를 순서대로 변환해 하나의 `.md`로 병합, 진행률 바·일시정지·취소·실패 페이지만 재시도
+- **Mistral Vision 텍스트 추출**: 브라우저에서 Mistral Chat Completions API를 직접 호출(API 키는 localStorage에만 저장), 선택한 페이지를 순서대로 변환해 하나의 `.md`로 병합, 진행률 바·일시정지·취소·실패 페이지만 재시도
 - **모바일 읽기 최적화 뷰어**: Raw/Preview 탭, 글자 크기·줄간격·다크/세피아/라이트 모드, 원클릭 클립보드 복사, `.md` 다운로드(기본 파일명 `업로드한PDF이름.md`)
-- **PWA**: 홈 화면에 추가 시 standalone 전체화면 실행, 정적 자산 오프라인 캐싱(Gemini API는 NetworkOnly)
+- **PWA**: 홈 화면에 추가 시 standalone 전체화면 실행, 정적 자산 오프라인 캐싱(Mistral API는 NetworkOnly)
 
 ## 기술 스택
 
@@ -24,7 +24,7 @@ npm run preview    # 빌드 결과 로컬 프리뷰
 npm run generate:icons  # PWA placeholder 아이콘 재생성
 ```
 
-사용하려면 [Google AI Studio](https://aistudio.google.com/app/apikey)에서 발급한 Gemini API 키가 필요합니다. 앱 상단의 **API 키** 버튼에서 입력하며, 키는 브라우저 밖으로 전송되지 않습니다(Gemini API 호출 시에만 사용).
+사용하려면 [Mistral Console](https://console.mistral.ai/api-keys)에서 발급한 Mistral API 키가 필요합니다. 앱 상단의 **API 키** 버튼에서 입력하며, 키는 브라우저 localStorage에만 저장되고 Mistral API 인증에만 사용됩니다. 이미지 입력을 지원하는 Vision 모델을 선택해야 합니다.
 
 ## 배포
 
@@ -32,4 +32,4 @@ npm run generate:icons  # PWA placeholder 아이콘 재생성
 
 ## 오류 안내
 
-API 키 누락, 암호화된 PDF, 손상된 PDF, 대용량 파일/많은 페이지 메모리 경고, 네트워크 오류, Gemini API 오류(키 무효·권한·할당량·서버 오류) 등에 대한 사용자 친화적 메시지를 앱 내에서 제공합니다.
+API 키 누락, 암호화된 PDF, 손상된 PDF, 대용량 파일/많은 페이지 메모리 경고, 네트워크 오류, Mistral API 오류(키 무효·권한·크레딧·사용량 한도·서버 오류) 등에 대한 사용자 친화적 메시지를 앱 내에서 제공합니다.
