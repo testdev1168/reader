@@ -1,9 +1,10 @@
 import type { Half } from '../types';
 
-export const DEFAULT_MODEL = 'mistral-small-latest';
+export const DEFAULT_MODEL = 'mistral-5-0-flash';
 
 export const MODEL_OPTIONS = [
-  { value: 'mistral-small-latest', label: 'Mistral Small (권장)' },
+  { value: 'mistral-5-0-flash', label: 'Mistral 5 Flash (권장)' },
+  { value: 'mistral-small-latest', label: 'Mistral Small' },
   { value: 'mistral-medium-2508', label: 'Mistral Medium 3.1' },
   { value: 'mistral-large-2512', label: 'Mistral Large 3' },
   { value: 'mistral-large-4-0', label: 'Mistral Large 4' },

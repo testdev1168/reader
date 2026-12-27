@@ -24,7 +24,7 @@ npm run preview    # 빌드 결과 로컬 프리뷰
 npm run generate:icons  # PWA placeholder 아이콘 재생성
 ```
 
-사용하려면 [Mistral Console](https://console.mistral.ai/api-keys)에서 발급한 Mistral API 키가 필요합니다. 앱 상단의 **API 키** 버튼에서 입력하며, 키는 브라우저 localStorage에만 저장되고 Mistral API 인증에만 사용됩니다. 이미지 입력을 지원하는 Vision 모델을 선택해야 합니다.
+사용하려면 [Mistral Console](https://console.mistral.ai/api-keys)에서 발급한 Mistral API 키가 필요합니다. 앱 상단의 **API 키** 버튼에서 입력하며, 키는 브라우저 localStorage에만 저장되고 Mistral API 인증에만 사용됩니다. 기본 모델은 **Mistral 5 Flash(`mistral-5-0-flash`)**이며, 설정에서 다른 Vision 모델을 선택할 수 있습니다.
 
 ## 배포
 
