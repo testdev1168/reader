@@ -109,7 +109,7 @@ export function ViewerPanel({
   const showProgress = running || progress.total > 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
+    <div className="flex h-[70vh] min-h-[28rem] flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50 md:h-auto md:min-h-0 md:flex-1">
       <div className="flex items-end gap-1 border-b border-slate-800 px-3 pt-2">
         {(
           [
@@ -264,7 +264,7 @@ export function ViewerPanel({
                   ? '변환 결과를 기다리는 중입니다...'
                   : hasPdf
                     ? '페이지를 선택하고 «Markdown으로 변환»을 눌러 주세요.'
-                    : '왼쪽에서 책 스캔 PDF를 업로드해 주세요.'}
+                    : '책 스캔 PDF를 업로드해 주세요.'}
               </p>
             </div>
           )}

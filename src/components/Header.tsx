@@ -9,7 +9,7 @@ interface HeaderProps {
 
 export function Header({ hasApiKey, onOpenApiKey, onInstall }: HeaderProps) {
   return (
-    <header className="z-30 flex items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur">
+    <header className="z-30 flex shrink-0 items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-900/70 px-4 py-3 backdrop-blur">
       <div className="flex min-w-0 items-center gap-2.5">
         <div className="rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 p-1.5">
           <BookMarked className="h-5 w-5 text-white" />
