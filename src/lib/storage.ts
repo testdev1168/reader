@@ -1,0 +1,43 @@
+import type { ReaderSettings } from '../types';
+import { DEFAULT_MODEL } from './gemini';
+
+const API_KEY_STORAGE = 'booktomd:gemini-api-key';
+const MODEL_STORAGE = 'booktomd:gemini-model';
+const READER_STORAGE = 'booktomd:reader-settings';
+
+export const DEFAULT_READER_SETTINGS: ReaderSettings = {
+  fontSize: 17,
+  lineHeight: 1.8,
+  theme: 'dark',
+};
+
+export function loadApiKey(): string {
+  return localStorage.getItem(API_KEY_STORAGE) ?? '';
+}
+
+export function saveApiKey(key: string): void {
+  if (key) localStorage.setItem(API_KEY_STORAGE, key);
+  else localStorage.removeItem(API_KEY_STORAGE);
+}
+
+export function loadModel(): string {
+  return localStorage.getItem(MODEL_STORAGE) ?? DEFAULT_MODEL;
+}
+
+export function saveModel(model: string): void {
+  localStorage.setItem(MODEL_STORAGE, model);
+}
+
+export function loadReaderSettings(): ReaderSettings {
+  try {
+    const raw = localStorage.getItem(READER_STORAGE);
+    if (!raw) return DEFAULT_READER_SETTINGS;
+    return { ...DEFAULT_READER_SETTINGS, ...(JSON.parse(raw) as Partial<ReaderSettings>) };
+  } catch {
+    return DEFAULT_READER_SETTINGS;
+  }
+}
+
+export function saveReaderSettings(settings: ReaderSettings): void {
+  localStorage.setItem(READER_STORAGE, JSON.stringify(settings));
+}
