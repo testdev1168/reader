@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-950 text-slate-200 antialiased;
+  overscroll-behavior-y: none;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+
+/* ---- 읽기 뷰 테마 ---- */
+.reader-dark {
+  background-color: #14161b;
+  color: #d8dbe2;
+}
+.reader-sepia {
+  background-color: #f2e8d5;
+  color: #52412c;
+}
+.reader-light {
+  background-color: #fbfbfc;
+  color: #23272f;
+}
+
+/* ---- 마크다운 본문 (em 단위라 글자 크기 설정에 함께 스케일됨) ---- */
+.markdown-body {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.markdown-body h1 {
+  font-size: 1.6em;
+  font-weight: 700;
+  margin: 1.2em 0 0.6em;
+  line-height: 1.3;
+}
+.markdown-body h2 {
+  font-size: 1.35em;
+  font-weight: 700;
+  margin: 1.4em 0 0.5em;
+  line-height: 1.35;
+}
+.markdown-body h3 {
+  font-size: 1.15em;
+  font-weight: 600;
+  margin: 1.2em 0 0.4em;
+}
+.markdown-body p {
+  margin: 0.8em 0;
+}
+.markdown-body strong {
+  font-weight: 700;
+}
+.markdown-body a {
+  color: #0e7490;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.reader-dark .markdown-body a {
+  color: #67e8f9;
+}
+.markdown-body blockquote {
+  margin: 1em 0;
+  padding: 0.2em 0 0.2em 1em;
+  border-left: 3px solid color-mix(in srgb, currentColor 35%, transparent);
+  opacity: 0.85;
+}
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.8em 0;
+  padding-left: 1.4em;
+}
+.markdown-body ul {
+  list-style: disc;
+}
+.markdown-body ol {
+  list-style: decimal;
+}
+.markdown-body li {
+  margin: 0.3em 0;
+}
+.markdown-body table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1em 0;
+  font-size: 0.95em;
+  display: block;
+  overflow-x: auto;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  padding: 0.4em 0.6em;
+  text-align: left;
+}
+.markdown-body th {
+  font-weight: 700;
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+.markdown-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+  padding: 0.15em 0.35em;
+  border-radius: 0.3em;
+}
+.markdown-body pre {
+  margin: 1em 0;
+  padding: 0.8em 1em;
+  border-radius: 0.6em;
+  overflow-x: auto;
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+.markdown-body pre code {
+  background-color: transparent;
+  padding: 0;
+}
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+}
+.markdown-body hr {
+  margin: 1.5em 0;
+  border: none;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
