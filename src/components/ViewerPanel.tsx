@@ -16,7 +16,7 @@ import {
   Square,
   Sun,
 } from 'lucide-react';
-import type { ReaderSettings, ReaderTheme } from '../types';
+import type { ExtractionStage, ReaderSettings, ReaderTheme } from '../types';
 import { FONT_MAX, FONT_MIN } from '../hooks/useReaderSettings';
 import { cx } from '../lib/utils';
 
@@ -36,6 +36,8 @@ interface ViewerPanelProps {
   hasPdf: boolean;
   running: boolean;
   paused: boolean;
+  cancelled: boolean;
+  stage: ExtractionStage;
   progress: { done: number; total: number };
   failedCount: number;
   errorMessages: string[];
@@ -96,6 +98,8 @@ export function ViewerPanel({
   hasPdf,
   running,
   paused,
+  cancelled,
+  stage,
   progress,
   failedCount,
   errorMessages,
@@ -196,8 +200,14 @@ export function ViewerPanel({
               {running
                 ? paused
                   ? '일시정지됨'
-                  : `페이지 추출 중... ${progress.done}/${progress.total}`
-                : `변환 완료 (${progress.done}/${progress.total})`}
+                  : stage === 'rendering'
+                    ? `페이지 이미지 렌더링 중... ${progress.done}/${progress.total}`
+                    : stage === 'requesting'
+                      ? `Mistral API 응답 대기 중... ${progress.done}/${progress.total}`
+                      : `페이지 추출 중... ${progress.done}/${progress.total}`
+                : cancelled
+                  ? `변환 취소됨 (${progress.done}/${progress.total})`
+                  : `변환 완료 (${progress.done}/${progress.total})`}
             </span>
             <span className="font-mono text-cyan-300">{percent}%</span>
           </div>

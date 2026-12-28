@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { ExtractUnit, RenderOptions, ToastType } from '../types';
+import type { ExtractUnit, ExtractionStage, RenderOptions, ToastType } from '../types';
 import { renderUnitJpegBase64 } from '../lib/pdf';
 import type { PageCanvasCache } from '../lib/pdf';
 import { extractMarkdownFromImage } from '../lib/mistral';
@@ -38,6 +38,8 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
   const [units, setUnits] = useState<ExtractUnit[]>([]);
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const [stage, setStage] = useState<ExtractionStage>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const controlRef = useRef({ paused: false, cancelled: false });
   const abortRef = useRef<AbortController | null>(null);
@@ -60,6 +62,8 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
       controlRef.current = { paused: false, cancelled: false };
       setRunning(true);
       setPaused(false);
+      setCancelled(false);
+      setStage(null);
       setProgress({ done: 0, total: queue.length });
       const cache: PageCanvasCache = { pageNumber: -1, canvas: null };
       let processed = 0;
@@ -74,7 +78,13 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
           const controller = new AbortController();
           abortRef.current = controller;
           try {
+            setStage('rendering');
             const jpeg = await renderUnitJpegBase64(doc, unit, options, cache);
+            if (controlRef.current.cancelled) {
+              patchUnit(unit.id, { status: 'idle' });
+              break;
+            }
+            setStage('requesting');
             const md = await extractMarkdownFromImage(apiKey, model, jpeg, unit.half, controller.signal);
             patchUnit(unit.id, { status: 'done', markdown: md });
           } catch (e) {
@@ -87,8 +97,11 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
               error: e instanceof Error ? e.message : '알 수 없는 오류가 발생했습니다.',
             });
           } finally {
-            processed++;
-            setProgress({ done: processed, total: queue.length });
+            if (!controlRef.current.cancelled) {
+              processed++;
+              setProgress({ done: processed, total: queue.length });
+            }
+            setStage(null);
             abortRef.current = null;
           }
         }
@@ -100,6 +113,7 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
         runningRef.current = false;
         setRunning(false);
         setPaused(false);
+        setStage(null);
         abortRef.current = null;
       }
     },
@@ -151,11 +165,15 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
     controlRef.current.cancelled = true;
     controlRef.current.paused = false;
     abortRef.current?.abort();
+    setCancelled(true);
     setPaused(false);
+    setStage(null);
   }, []);
 
   const reset = useCallback(() => {
     setUnits([]);
+    setCancelled(false);
+    setStage(null);
     setProgress({ done: 0, total: 0 });
   }, []);
 
@@ -163,6 +181,8 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
     units,
     running,
     paused,
+    cancelled,
+    stage,
     progress,
     mergedMarkdown,
     failedCount,

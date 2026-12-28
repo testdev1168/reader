@@ -1,5 +1,6 @@
 export type Half = 'left' | 'right';
 export type UnitStatus = 'idle' | 'pending' | 'done' | 'error';
+export type ExtractionStage = 'rendering' | 'requesting' | null;
 
 export interface ExtractUnit {
   id: string;
