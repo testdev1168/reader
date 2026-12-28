@@ -9,7 +9,6 @@ import { delay } from '../lib/utils';
 interface Params {
   getDoc: () => PDFDocumentProxy | null;
   apiKey: string;
-  model: string;
   onToast: (message: string, type?: ToastType) => void;
 }
 
@@ -34,21 +33,26 @@ export function mergeUnits(units: ExtractUnit[]): string {
     .join('\n\n');
 }
 
-export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
+export function useExtraction({ getDoc, apiKey, onToast }: Params) {
   const [units, setUnits] = useState<ExtractUnit[]>([]);
+  const [processedCount, setProcessedCount] = useState(0);
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [stage, setStage] = useState<ExtractionStage>(null);
-  const [progress, setProgress] = useState({ done: 0, total: 0 });
   const controlRef = useRef({ paused: false, cancelled: false });
   const abortRef = useRef<AbortController | null>(null);
   const lastOptionsRef = useRef<RenderOptions | null>(null);
   const runningRef = useRef(false);
+  const processedIdsRef = useRef<Set<string>>(new Set());
 
   const mergedMarkdown = useMemo(() => mergeUnits(units), [units]);
   const failedCount = useMemo(() => units.filter((u) => u.status === 'error').length, [units]);
   const doneCount = useMemo(() => units.filter((u) => u.status === 'done').length, [units]);
+  const progress = useMemo(
+    () => ({ done: processedCount, total: units.length }),
+    [processedCount, units.length],
+  );
 
   const patchUnit = useCallback((id: string, patch: Partial<ExtractUnit>) => {
     setUnits((prev) => prev.map((u) => (u.id === id ? { ...u, ...patch } : u)));
@@ -64,9 +68,7 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
       setPaused(false);
       setCancelled(false);
       setStage(null);
-      setProgress({ done: 0, total: queue.length });
       const cache: PageCanvasCache = { pageNumber: -1, canvas: null };
-      let processed = 0;
       try {
         for (const unit of queue) {
           if (controlRef.current.cancelled) break;
@@ -85,7 +87,7 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
               break;
             }
             setStage('requesting');
-            const md = await extractMarkdownFromImage(apiKey, model, jpeg, unit.half, controller.signal);
+            const md = await extractMarkdownFromImage(apiKey, jpeg, controller.signal);
             patchUnit(unit.id, { status: 'done', markdown: md });
           } catch (e) {
             if (controlRef.current.cancelled) {
@@ -97,9 +99,9 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
               error: e instanceof Error ? e.message : '알 수 없는 오류가 발생했습니다.',
             });
           } finally {
-            if (!controlRef.current.cancelled) {
-              processed++;
-              setProgress({ done: processed, total: queue.length });
+            if (!controlRef.current.cancelled && !processedIdsRef.current.has(unit.id)) {
+              processedIdsRef.current.add(unit.id);
+              setProcessedCount(processedIdsRef.current.size);
             }
             setStage(null);
             abortRef.current = null;
@@ -117,7 +119,7 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
         abortRef.current = null;
       }
     },
-    [getDoc, apiKey, model, patchUnit],
+    [getDoc, apiKey, patchUnit],
   );
 
   const start = useCallback(
@@ -133,6 +135,8 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
       }
       const queue = buildUnits(pages, options.split);
       lastOptionsRef.current = options;
+      processedIdsRef.current.clear();
+      setProcessedCount(0);
       setUnits(queue);
       await processQueue(queue, options);
     },
@@ -171,10 +175,11 @@ export function useExtraction({ getDoc, apiKey, model, onToast }: Params) {
   }, []);
 
   const reset = useCallback(() => {
+    processedIdsRef.current.clear();
+    setProcessedCount(0);
     setUnits([]);
     setCancelled(false);
     setStage(null);
-    setProgress({ done: 0, total: 0 });
   }, []);
 
   return {

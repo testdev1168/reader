@@ -39,6 +39,7 @@ interface ViewerPanelProps {
   cancelled: boolean;
   stage: ExtractionStage;
   progress: { done: number; total: number };
+  doneCount: number;
   failedCount: number;
   errorMessages: string[];
   onPause: () => void;
@@ -101,6 +102,7 @@ export function ViewerPanel({
   cancelled,
   stage,
   progress,
+  doneCount,
   failedCount,
   errorMessages,
   onPause,
@@ -201,13 +203,15 @@ export function ViewerPanel({
                 ? paused
                   ? '일시정지됨'
                   : stage === 'rendering'
-                    ? `페이지 이미지 렌더링 중... ${progress.done}/${progress.total}`
+                    ? `페이지 이미지 렌더링 중... 처리 ${progress.done}/${progress.total} · 성공 ${doneCount}/${progress.total}`
                     : stage === 'requesting'
-                      ? `Mistral API 응답 대기 중... ${progress.done}/${progress.total}`
-                      : `페이지 추출 중... ${progress.done}/${progress.total}`
+                      ? `Mistral OCR 응답 대기 중... 처리 ${progress.done}/${progress.total} · 성공 ${doneCount}/${progress.total}`
+                      : `페이지 추출 중... 처리 ${progress.done}/${progress.total} · 성공 ${doneCount}/${progress.total}`
                 : cancelled
-                  ? `변환 취소됨 (${progress.done}/${progress.total})`
-                  : `변환 완료 (${progress.done}/${progress.total})`}
+                  ? `변환 취소됨 (처리 ${progress.done}/${progress.total}, 성공 ${doneCount}/${progress.total})`
+                  : failedCount > 0 || doneCount < progress.total
+                    ? `처리 완료 (성공 ${doneCount}/${progress.total})`
+                    : `변환 완료 (${doneCount}/${progress.total})`}
             </span>
             <span className="font-mono text-cyan-300">{percent}%</span>
           </div>

@@ -4,7 +4,7 @@ import { usePdf } from './hooks/usePdf';
 import { useExtraction } from './hooks/useExtraction';
 import { useReaderSettings } from './hooks/useReaderSettings';
 import { formatPageRange, parsePageRange } from './lib/range';
-import { loadApiKey, loadModel, saveApiKey, saveModel } from './lib/storage';
+import { loadApiKey, saveApiKey } from './lib/storage';
 import { copyText, downloadTextFile, markdownFileName } from './lib/utils';
 import { Header } from './components/Header';
 import { PdfPanel } from './components/PdfPanel';
@@ -18,7 +18,6 @@ export default function App() {
   const pdf = usePdf();
   const reader = useReaderSettings();
   const [apiKey, setApiKey] = useState(loadApiKey);
-  const [model, setModel] = useState(loadModel);
   const [apiModalOpen, setApiModalOpen] = useState(false);
   const [rangeText, setRangeText] = useState('');
   const [splitEnabled, setSplitEnabled] = useState(false);
@@ -40,7 +39,7 @@ export default function App() {
   }, [toast]);
 
   const getDoc = useCallback(() => pdf.doc, [pdf.doc]);
-  const extraction = useExtraction({ getDoc, apiKey, model, onToast: showToast });
+  const extraction = useExtraction({ getDoc, apiKey, onToast: showToast });
 
   const markdown = manualMarkdown ?? extraction.mergedMarkdown;
 
@@ -130,11 +129,9 @@ export default function App() {
   }, [markdown, pdf.fileName, showToast]);
 
   const handleSaveApiKey = useCallback(
-    (key: string, nextModel: string) => {
+    (key: string) => {
       setApiKey(key);
       saveApiKey(key);
-      setModel(nextModel);
-      saveModel(nextModel);
       setApiModalOpen(false);
       showToast(
         key ? 'API 키가 브라우저에 저장되었습니다.' : 'API 키를 삭제했습니다.',
@@ -230,6 +227,7 @@ export default function App() {
             cancelled={extraction.cancelled}
             stage={extraction.stage}
             progress={extraction.progress}
+            doneCount={extraction.doneCount}
             failedCount={extraction.failedCount}
             errorMessages={errorMessages}
             onPause={extraction.pause}
@@ -257,7 +255,6 @@ export default function App() {
       <ApiKeyModal
         open={apiModalOpen}
         apiKey={apiKey}
-        model={model}
         onClose={() => setApiModalOpen(false)}
         onSave={handleSaveApiKey}
       />
