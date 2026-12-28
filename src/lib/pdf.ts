@@ -1,7 +1,8 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { ExtractUnit, PageImage, RenderOptions } from '../types';
+import type { ExtractUnit, PageImage, RenderOptions, ReviewImage } from '../types';
+import { findFullPageImageCandidate, getReviewImageDimensions } from './image';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -122,34 +123,23 @@ function getImageObject(page: PDFPageProxy, id: string): Promise<PdfImageObject 
 
 async function findFullPageImage(page: PDFPageProxy): Promise<PdfImageObject | null> {
   const operatorList = await page.getOperatorList();
-  const imageOperators = new Set<number>([
-    pdfjsLib.OPS.paintImageXObject,
-    pdfjsLib.OPS.paintInlineImageXObject,
-  ]);
-  const textOperators = new Set<number>([
-    pdfjsLib.OPS.showText,
-    pdfjsLib.OPS.showSpacedText,
-    pdfjsLib.OPS.nextLineShowText,
-    pdfjsLib.OPS.nextLineSetSpacingShowText,
-  ]);
-  const imageIds: string[] = [];
-  let hasText = false;
-  for (let index = 0; index < operatorList.fnArray.length; index++) {
-    const operator = operatorList.fnArray[index];
-    if (textOperators.has(operator)) hasText = true;
-    if (!imageOperators.has(operator)) continue;
-    const id = operatorList.argsArray[index]?.[0];
-    if (typeof id === 'string') imageIds.push(id);
-  }
-  if (hasText || imageIds.length !== 1 || page.rotate !== 0) return null;
+  const candidate = findFullPageImageCandidate(
+    operatorList.fnArray,
+    operatorList.argsArray,
+    {
+      save: pdfjsLib.OPS.save,
+      restore: pdfjsLib.OPS.restore,
+      transform: pdfjsLib.OPS.transform,
+      dependency: pdfjsLib.OPS.dependency,
+      paintImage: pdfjsLib.OPS.paintImageXObject,
+    },
+    { view: page.view, rotate: page.rotate, userUnit: page.userUnit },
+  );
+  if (!candidate) return null;
 
-  const viewport = page.getViewport({ scale: 1 });
-  const image = await getImageObject(page, imageIds[0]);
-  if (!image || image.width <= 0 || image.height <= 0) return null;
-  const pageRatio = viewport.width / viewport.height;
-  const imageRatio = image.width / image.height;
-  const ratioDifference = Math.max(pageRatio / imageRatio, imageRatio / pageRatio);
-  return ratioDifference <= 1.08 ? image : null;
+  const image = await getImageObject(page, candidate.id);
+  if (!image || image.width !== candidate.width || image.height !== candidate.height) return null;
+  return image;
 }
 
 function drawImageObject(canvas: HTMLCanvasElement, image: PdfImageObject): void {
@@ -262,6 +252,45 @@ async function renderUnitCanvas(
   return { canvas: target, source };
 }
 
+export interface UnitImagePair {
+  image: PageImage;
+  reviewImage: ReviewImage;
+}
+
+function canvasToPageImage(canvas: HTMLCanvasElement, source: PageImage['source']): PageImage {
+  return {
+    dataUrl: canvasToPngDataUrl(canvas),
+    mimeType: 'image/png',
+    width: canvas.width,
+    height: canvas.height,
+    source,
+  };
+}
+
+function createReviewImage(canvas: HTMLCanvasElement, source: PageImage['source']): ReviewImage {
+  const dimensions = getReviewImageDimensions(canvas.width, canvas.height);
+  const reviewCanvas = document.createElement('canvas');
+  reviewCanvas.width = dimensions.width;
+  reviewCanvas.height = dimensions.height;
+  const ctx = reviewCanvas.getContext('2d');
+  if (!ctx) throw new Error('캔버스를 초기화할 수 없습니다.');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, reviewCanvas.width, reviewCanvas.height);
+  ctx.drawImage(canvas, 0, 0, reviewCanvas.width, reviewCanvas.height);
+  const dataUrl = canvasToDataUrl(reviewCanvas, 0.82);
+  reviewCanvas.width = 0;
+  reviewCanvas.height = 0;
+  return {
+    dataUrl,
+    mimeType: 'image/jpeg',
+    width: dimensions.width,
+    height: dimensions.height,
+    originalWidth: canvas.width,
+    originalHeight: canvas.height,
+    source,
+  };
+}
+
 export async function renderUnitImage(
   doc: PDFDocumentProxy,
   unit: ExtractUnit,
@@ -269,12 +298,19 @@ export async function renderUnitImage(
   cache: PageCanvasCache,
 ): Promise<PageImage> {
   const { canvas, source } = await renderUnitCanvas(doc, unit, options, cache);
+  return canvasToPageImage(canvas, source);
+}
+
+export async function renderUnitImageWithReview(
+  doc: PDFDocumentProxy,
+  unit: ExtractUnit,
+  options: RenderOptions,
+  cache: PageCanvasCache,
+): Promise<UnitImagePair> {
+  const { canvas, source } = await renderUnitCanvas(doc, unit, options, cache);
   return {
-    dataUrl: canvasToPngDataUrl(canvas),
-    mimeType: 'image/png',
-    width: canvas.width,
-    height: canvas.height,
-    source,
+    image: canvasToPageImage(canvas, source),
+    reviewImage: createReviewImage(canvas, source),
   };
 }
 

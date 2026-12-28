@@ -7,7 +7,7 @@ import type {
   ExtractionOptions,
   ToastType,
 } from '../types';
-import { renderUnitImage } from '../lib/pdf';
+import { renderUnitImageWithReview } from '../lib/pdf';
 import type { PageCanvasCache } from '../lib/pdf';
 import {
   DEFAULT_VISION_MODEL,
@@ -104,8 +104,8 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
           abortRef.current = controller;
           try {
             setStage('rendering');
-            const image = await renderUnitImage(doc, unit, options, cache);
-            patchUnit(unit.id, { image });
+            const { image, reviewImage } = await renderUnitImageWithReview(doc, unit, options, cache);
+            patchUnit(unit.id, { image: reviewImage });
             if (controlRef.current.cancelled) {
               patchUnit(unit.id, { status: 'idle' });
               break;

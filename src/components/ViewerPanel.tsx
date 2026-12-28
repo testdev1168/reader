@@ -406,6 +406,7 @@ function ReviewPanel({
           )}
           {activeUnit.image && (
             <p className="mt-2 text-[11px] text-slate-500">
+              원본 {activeUnit.image.originalWidth}×{activeUnit.image.originalHeight} · 검수용{' '}
               {activeUnit.image.width}×{activeUnit.image.height} ·{' '}
               {activeUnit.image.source === 'embedded' ? 'PDF 내장 이미지' : '렌더링 이미지'} · {activeUnit.image.mimeType}
             </p>

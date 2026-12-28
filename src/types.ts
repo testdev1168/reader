@@ -12,6 +12,11 @@ export interface PageImage {
   source: 'embedded' | 'rendered';
 }
 
+export interface ReviewImage extends PageImage {
+  originalWidth: number;
+  originalHeight: number;
+}
+
 export interface BlockConfidence {
   average: number | null;
   minimum: number | null;
@@ -63,7 +68,7 @@ export interface ExtractUnit {
   status: UnitStatus;
   markdown: string;
   error?: string;
-  image?: PageImage;
+  image?: ReviewImage;
   result?: ExtractionResult;
   reviewed: boolean;
 }
