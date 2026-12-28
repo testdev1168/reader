@@ -1,6 +1,7 @@
-import type { ReaderSettings } from '../types';
+import type { ExtractionEngine, ReaderSettings } from '../types';
 
 const API_KEY_STORAGE = 'booktomd:mistral-api-key';
+const ENGINE_STORAGE = 'booktomd:extraction-engine';
 const READER_STORAGE = 'booktomd:reader-settings';
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
@@ -16,6 +17,14 @@ export function loadApiKey(): string {
 export function saveApiKey(key: string): void {
   if (key) localStorage.setItem(API_KEY_STORAGE, key);
   else localStorage.removeItem(API_KEY_STORAGE);
+}
+
+export function loadExtractionEngine(): ExtractionEngine {
+  return localStorage.getItem(ENGINE_STORAGE) === 'vision' ? 'vision' : 'ocr';
+}
+
+export function saveExtractionEngine(engine: ExtractionEngine): void {
+  localStorage.setItem(ENGINE_STORAGE, engine);
 }
 
 export function loadReaderSettings(): ReaderSettings {

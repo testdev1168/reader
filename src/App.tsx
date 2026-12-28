@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { BeforeInstallPromptEvent, ToastData, ToastType } from './types';
+import type { BeforeInstallPromptEvent, ExtractionEngine, ToastData, ToastType } from './types';
 import { usePdf } from './hooks/usePdf';
 import { useExtraction } from './hooks/useExtraction';
 import { useReaderSettings } from './hooks/useReaderSettings';
 import { formatPageRange, parsePageRange } from './lib/range';
-import { loadApiKey, saveApiKey } from './lib/storage';
+import { loadApiKey, loadExtractionEngine, saveApiKey, saveExtractionEngine } from './lib/storage';
 import { copyText, downloadTextFile, markdownFileName } from './lib/utils';
 import { Header } from './components/Header';
 import { PdfPanel } from './components/PdfPanel';
@@ -18,6 +18,7 @@ export default function App() {
   const pdf = usePdf();
   const reader = useReaderSettings();
   const [apiKey, setApiKey] = useState(loadApiKey);
+  const [engine, setEngine] = useState<ExtractionEngine>(loadExtractionEngine);
   const [apiModalOpen, setApiModalOpen] = useState(false);
   const [rangeText, setRangeText] = useState('');
   const [splitEnabled, setSplitEnabled] = useState(false);
@@ -78,8 +79,8 @@ export default function App() {
     }
     setManualMarkdown(null);
     setTab('preview');
-    void extraction.start(parsed.pages, { split: splitEnabled, splitRatio, highContrast });
-  }, [apiKey, parsed, showToast, extraction, splitEnabled, splitRatio, highContrast]);
+    void extraction.start(parsed.pages, { split: splitEnabled, splitRatio, highContrast, engine });
+  }, [apiKey, parsed, showToast, extraction, splitEnabled, splitRatio, highContrast, engine]);
 
   const handleRetry = useCallback(() => {
     setManualMarkdown(null);
@@ -129,12 +130,14 @@ export default function App() {
   }, [markdown, pdf.fileName, showToast]);
 
   const handleSaveApiKey = useCallback(
-    (key: string) => {
+    (key: string, nextEngine: ExtractionEngine) => {
       setApiKey(key);
       saveApiKey(key);
+      setEngine(nextEngine);
+      saveExtractionEngine(nextEngine);
       setApiModalOpen(false);
       showToast(
-        key ? 'API 키가 브라우저에 저장되었습니다.' : 'API 키를 삭제했습니다.',
+        key ? 'API 키와 추출 엔진 설정이 브라우저에 저장되었습니다.' : 'API 키를 삭제했습니다.',
         'success',
       );
     },
@@ -255,6 +258,7 @@ export default function App() {
       <ApiKeyModal
         open={apiModalOpen}
         apiKey={apiKey}
+        engine={engine}
         onClose={() => setApiModalOpen(false)}
         onSave={handleSaveApiKey}
       />

@@ -1,6 +1,7 @@
 export type Half = 'left' | 'right';
 export type UnitStatus = 'idle' | 'pending' | 'done' | 'error';
 export type ExtractionStage = 'rendering' | 'requesting' | null;
+export type ExtractionEngine = 'ocr' | 'vision';
 
 export interface ExtractUnit {
   id: string;
@@ -15,6 +16,10 @@ export interface RenderOptions {
   split: boolean;
   splitRatio: number;
   highContrast: boolean;
+}
+
+export interface ExtractionOptions extends RenderOptions {
+  engine: ExtractionEngine;
 }
 
 export type ToastType = 'success' | 'error' | 'info';
