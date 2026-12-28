@@ -153,7 +153,7 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
       onToast('API 키를 먼저 입력해 주세요.', 'error');
       return;
     }
-    const options: ExtractionOptions = lastOptionsRef.current ?? { split: false, splitRatio: 0.5, highContrast: false, engine: 'ocr' };
+    const options: ExtractionOptions = lastOptionsRef.current ?? { split: false, splitRatio: 0.5, highContrast: false, engine: 'vision' };
     await processQueue(failed, options);
   }, [units, apiKey, onToast, processQueue]);
 

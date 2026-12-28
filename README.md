@@ -6,7 +6,7 @@
 
 - **PDF 입력 및 페이지 관리**: 드래그 앤 드롭 업로드, `pdfjs-dist` 썸네일 렌더링, 페이지 범위 지정(`1-5`, `10, 12`), 전체 선택/해제
 - **스캔 PDF 전처리**: 2쪽 펼침 스캔 좌/우 분할(분할선 비율 미세 조정), 고대비/그림자 완화 필터
-- **Mistral OCR·Vision 선택 추출**: 기본 전용 OCR(`POST /v1/ocr`, `mistral-ocr-latest`) 또는 사용자가 선택한 Vision(`POST /v1/chat/completions`, `mistral-5-0-flash`)을 페이지당 한 번 호출. Vision에만 원문 유지·문단 흐름·구조 보존·판독 불가 표기 지시를 적용하며 자동 폴백은 없음. 실패한 페이지를 재시도할 때도 처음 선택한 엔진을 유지하며 OCR 45초·Vision 90초 하드 타임아웃 적용
+- **Mistral OCR·Vision 선택 추출**: 기본 Vision(`POST /v1/chat/completions`, `mistral-5-0-flash`) 또는 사용자가 선택한 전용 OCR(`POST /v1/ocr`, `mistral-ocr-latest`)을 페이지당 한 번 호출. Vision에만 원문 유지·문단 흐름·구조 보존·판독 불가 표기 지시를 적용하며 자동 폴백은 없음. 실패한 페이지를 재시도할 때도 처음 선택한 엔진을 유지하며 OCR 45초·Vision 90초 하드 타임아웃 적용
 - **모바일 읽기 최적화 뷰어**: Raw/Preview 탭, 글자 크기·줄간격·다크/세피아/라이트 모드, 원클릭 클립보드 복사, `.md` 다운로드(기본 파일명 `업로드한PDF이름.md`)
 - **PWA**: 홈 화면에 추가 시 standalone 전체화면 실행, 정적 자산 오프라인 캐싱(Mistral API는 NetworkOnly)
 
@@ -24,7 +24,7 @@ npm run preview    # 빌드 결과 로컬 프리뷰
 npm run generate:icons  # PWA placeholder 아이콘 재생성
 ```
 
-사용하려면 [Mistral Console](https://console.mistral.ai/api-keys)에서 발급한 Mistral API 키가 필요합니다. 앱 상단의 **API 키** 버튼에서 입력하며, 키는 브라우저 localStorage에만 저장되고 Mistral API 인증에만 사용됩니다. 기본 추출 엔진은 **전용 OCR(`mistral-ocr-latest`)**이며, **API 설정**에서 **Vision(`mistral-5-0-flash`)**으로 바꿀 수 있습니다. API 호출에는 과금이 발생할 수 있으며, 연결 테스트는 키 유효성만 확인하므로 모델 접근 권한과 잔액은 실제 변환에서 확인해야 합니다.
+사용하려면 [Mistral Console](https://console.mistral.ai/api-keys)에서 발급한 Mistral API 키가 필요합니다. 앱 상단의 **API 키** 버튼에서 입력하며, 키는 브라우저 localStorage에만 저장되고 Mistral API 인증에만 사용됩니다. 기본 추출 엔진은 **Vision(`mistral-5-0-flash`)**이며, **API 설정**에서 **전용 OCR(`mistral-ocr-latest`)**으로 바꿀 수 있습니다. 이미 브라우저에 저장된 엔진 선택은 유지됩니다. API 호출에는 과금이 발생할 수 있으며, 연결 테스트는 키 유효성만 확인하므로 모델 접근 권한과 잔액은 실제 변환에서 확인해야 합니다.
 
 전용 OCR은 Vision 시스템 프롬프트를 받지 않으므로 문장 이어붙이기·판독 불가 표기·노이즈 제거 및 구조 보존 결과가 다를 수 있습니다. Vision은 문맥 지시를 받을 수 있지만 블록 좌표·신뢰도 점수는 제공하지 않으므로 결과를 원본과 직접 대조해야 합니다. 이 차이와 과금 가능성을 변환 전에 확인해 주세요.
 
