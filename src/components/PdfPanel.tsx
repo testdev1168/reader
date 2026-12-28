@@ -41,6 +41,8 @@ interface PdfPanelProps {
   onSplitRatioChange: (value: number) => void;
   highContrast: boolean;
   onHighContrastChange: (value: boolean) => void;
+  upscaleEnabled: boolean;
+  onUpscaleEnabledChange: (value: boolean) => void;
   units: ExtractUnit[];
   controlsDisabled: boolean;
   running: boolean;
@@ -48,14 +50,16 @@ interface PdfPanelProps {
   onExtract: () => void;
 }
 
-type PageStatus = 'done' | 'pending' | 'error' | null;
+type PageStatus = 'done' | 'pending' | 'error' | 'review' | null;
 
 function pageStatus(units: ExtractUnit[], page: number): PageStatus {
   const pageUnits = units.filter((u) => u.pageNumber === page);
   if (pageUnits.length === 0) return null;
   if (pageUnits.some((u) => u.status === 'error')) return 'error';
   if (pageUnits.some((u) => u.status === 'pending')) return 'pending';
-  if (pageUnits.every((u) => u.status === 'done')) return 'done';
+  if (pageUnits.every((u) => u.status === 'done')) {
+    return pageUnits.some((u) => u.result?.needsReview && !u.reviewed) ? 'review' : 'done';
+  }
   return null;
 }
 
@@ -84,6 +88,8 @@ export function PdfPanel(props: PdfPanelProps) {
     onSplitRatioChange,
     highContrast,
     onHighContrastChange,
+    upscaleEnabled,
+    onUpscaleEnabledChange,
     units,
     controlsDisabled,
     running,
@@ -96,6 +102,7 @@ export function PdfPanel(props: PdfPanelProps) {
   const [activePage, setActivePage] = useState(1);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [activePageIsPortrait, setActivePageIsPortrait] = useState<boolean | null>(null);
   const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
 
   // PDF가 바뀌면 썸네일/미리보기를 초기화하고 썸네일을 순차 생성
@@ -127,18 +134,24 @@ export function PdfPanel(props: PdfPanelProps) {
   useEffect(() => {
     if (!doc) {
       setPreviewUrl(null);
+      setActivePageIsPortrait(null);
       return;
     }
     let cancelled = false;
     setPreviewLoading(true);
+    setActivePageIsPortrait(null);
     const timer = setTimeout(() => {
       void (async () => {
         try {
           const canvas = await renderPageCanvas(doc, activePage, 1000, highContrast);
           if (cancelled) return;
+          setActivePageIsPortrait(canvas.height > canvas.width);
           setPreviewUrl(canvasToDataUrl(canvas, 0.85));
         } catch {
-          if (!cancelled) setPreviewUrl(null);
+          if (!cancelled) {
+            setPreviewUrl(null);
+            setActivePageIsPortrait(null);
+          }
         } finally {
           if (!cancelled) setPreviewLoading(false);
         }
@@ -288,7 +301,23 @@ export function PdfPanel(props: PdfPanelProps) {
               icon={<Contrast className="h-4 w-4 text-slate-500" />}
               disabled={controlsDisabled}
             />
+            <Toggle
+              checked={upscaleEnabled}
+              onChange={onUpscaleEnabledChange}
+              label="변환 시 1600px 확대"
+              disabled={controlsDisabled}
+            />
           </div>
+
+          {splitEnabled && activePageIsPortrait && (
+            <p
+              className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-300"
+              role="alert"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              현재 페이지는 세로형 단일 페이지로 보입니다. 펼침 스캔이 아니면 좌/우 분할을 꺼 주세요.
+            </p>
+          )}
 
           {splitEnabled && (
             <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-2">
@@ -374,6 +403,12 @@ export function PdfPanel(props: PdfPanelProps) {
                   </button>
                   {status === 'done' && (
                     <CheckCircle2 className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-slate-900 text-emerald-400" />
+                  )}
+                  {status === 'review' && (
+                    <AlertTriangle
+                      className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-slate-900 text-amber-400"
+                      aria-label={`${page}페이지 검수 필요`}
+                    />
                   )}
                   {status === 'pending' && (
                     <Loader2 className="absolute -bottom-1 -right-1 h-4 w-4 animate-spin rounded-full bg-slate-900 text-cyan-400" />

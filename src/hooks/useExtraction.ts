@@ -1,9 +1,21 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { ExtractUnit, ExtractionStage, RenderOptions, ToastType } from '../types';
-import { renderUnitJpegBase64 } from '../lib/pdf';
+import type {
+  ExtractUnit,
+  ExtractionResult,
+  ExtractionStage,
+  ExtractionOptions,
+  ToastType,
+} from '../types';
+import { renderUnitImageWithReview } from '../lib/pdf';
 import type { PageCanvasCache } from '../lib/pdf';
-import { extractMarkdownFromImage } from '../lib/mistral';
+import {
+  DEFAULT_VISION_MODEL,
+  MistralError,
+  extractMarkdownWithVisionImage,
+  extractOcrPagesFromImage,
+} from '../lib/mistral';
+import { assembleOcrPages, createVisionResult } from '../lib/layout';
 import { delay } from '../lib/utils';
 
 interface Params {
@@ -17,10 +29,17 @@ export function buildUnits(pages: number[], split: boolean): ExtractUnit[] {
   for (const pageNumber of pages) {
     if (split) {
       for (const half of ['left', 'right'] as const) {
-        units.push({ id: `${pageNumber}-${half}`, pageNumber, half, status: 'idle', markdown: '' });
+        units.push({
+          id: `${pageNumber}-${half}`,
+          pageNumber,
+          half,
+          status: 'idle',
+          markdown: '',
+          reviewed: false,
+        });
       }
     } else {
-      units.push({ id: `${pageNumber}`, pageNumber, half: null, status: 'idle', markdown: '' });
+      units.push({ id: `${pageNumber}`, pageNumber, half: null, status: 'idle', markdown: '', reviewed: false });
     }
   }
   return units;
@@ -42,13 +61,17 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
   const [stage, setStage] = useState<ExtractionStage>(null);
   const controlRef = useRef({ paused: false, cancelled: false });
   const abortRef = useRef<AbortController | null>(null);
-  const lastOptionsRef = useRef<RenderOptions | null>(null);
+  const lastOptionsRef = useRef<ExtractionOptions | null>(null);
   const runningRef = useRef(false);
   const processedIdsRef = useRef<Set<string>>(new Set());
 
   const mergedMarkdown = useMemo(() => mergeUnits(units), [units]);
   const failedCount = useMemo(() => units.filter((u) => u.status === 'error').length, [units]);
   const doneCount = useMemo(() => units.filter((u) => u.status === 'done').length, [units]);
+  const reviewPendingCount = useMemo(
+    () => units.filter((u) => u.status === 'done' && u.result?.needsReview && !u.reviewed).length,
+    [units],
+  );
   const progress = useMemo(
     () => ({ done: processedCount, total: units.length }),
     [processedCount, units.length],
@@ -59,7 +82,7 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
   }, []);
 
   const processQueue = useCallback(
-    async (queue: ExtractUnit[], options: RenderOptions) => {
+    async (queue: ExtractUnit[], options: ExtractionOptions) => {
       const doc = getDoc();
       if (!doc || queue.length === 0 || runningRef.current) return;
       runningRef.current = true;
@@ -76,19 +99,45 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
             await delay(150);
           }
           if (controlRef.current.cancelled) break;
-          patchUnit(unit.id, { status: 'pending', error: undefined });
+          patchUnit(unit.id, { status: 'pending', error: undefined, result: undefined, reviewed: false });
           const controller = new AbortController();
           abortRef.current = controller;
           try {
             setStage('rendering');
-            const jpeg = await renderUnitJpegBase64(doc, unit, options, cache);
+            const { image, reviewImage } = await renderUnitImageWithReview(doc, unit, options, cache);
+            patchUnit(unit.id, { image: reviewImage });
             if (controlRef.current.cancelled) {
               patchUnit(unit.id, { status: 'idle' });
               break;
             }
             setStage('requesting');
-            const md = await extractMarkdownFromImage(apiKey, jpeg, controller.signal);
-            patchUnit(unit.id, { status: 'done', markdown: md });
+            let result: ExtractionResult;
+            if (options.engine === 'vision') {
+              const markdown = await extractMarkdownWithVisionImage(
+                apiKey,
+                options.visionModel,
+                image,
+                unit.half,
+                controller.signal,
+              );
+              result = createVisionResult(markdown);
+            } else {
+              const pages = await extractOcrPagesFromImage(apiKey, image, controller.signal);
+              result = assembleOcrPages(pages);
+            }
+            if (!result.markdown.trim()) {
+              throw new MistralError(
+                '추출 결과에서 텍스트를 찾지 못했습니다. 해당 페이지만 다시 시도해 주세요.',
+                undefined,
+                'empty',
+              );
+            }
+            patchUnit(unit.id, {
+              status: 'done',
+              markdown: result.markdown,
+              result,
+              reviewed: false,
+            });
           } catch (e) {
             if (controlRef.current.cancelled) {
               patchUnit(unit.id, { status: 'idle' });
@@ -123,7 +172,7 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
   );
 
   const start = useCallback(
-    async (pages: number[], options: RenderOptions) => {
+    async (pages: number[], options: ExtractionOptions) => {
       if (runningRef.current) return;
       if (!apiKey) {
         onToast('API 키를 먼저 입력해 주세요.', 'error');
@@ -151,7 +200,14 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
       onToast('API 키를 먼저 입력해 주세요.', 'error');
       return;
     }
-    const options = lastOptionsRef.current ?? { split: false, splitRatio: 0.5, highContrast: false };
+    const options: ExtractionOptions = lastOptionsRef.current ?? {
+      split: false,
+      splitRatio: 0.5,
+      highContrast: false,
+      upscale: false,
+      engine: 'ocr',
+      visionModel: DEFAULT_VISION_MODEL,
+    };
     await processQueue(failed, options);
   }, [units, apiKey, onToast, processQueue]);
 
@@ -170,7 +226,6 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
     controlRef.current.paused = false;
     abortRef.current?.abort();
     setCancelled(true);
-    setPaused(false);
     setStage(null);
   }, []);
 
@@ -180,6 +235,11 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
     setUnits([]);
     setCancelled(false);
     setStage(null);
+    lastOptionsRef.current = null;
+  }, []);
+
+  const toggleReviewed = useCallback((id: string) => {
+    setUnits((prev) => prev.map((unit) => (unit.id === id ? { ...unit, reviewed: !unit.reviewed } : unit)));
   }, []);
 
   return {
@@ -192,11 +252,13 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
     mergedMarkdown,
     failedCount,
     doneCount,
+    reviewPendingCount,
     start,
     retryFailed,
     pause,
     resume,
     cancel,
     reset,
+    toggleReviewed,
   };
 }
