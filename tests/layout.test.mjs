@@ -81,6 +81,29 @@ test('전체 너비 제목은 다음 구역의 열 순서를 분리한다', () =
   ]);
 });
 
+test('열 너비의 상위 제목도 다음 섹션의 경계로 사용한다', () => {
+  const blocks = [
+    block({ id: 'section-4', type: 'title', content: '### 4 영어 완성의 길', x: 50, y: 956, width: 131 }),
+    block({ id: 'right-3', x: 358, y: 458, width: 118 }),
+    block({ id: 'left-3', x: 40, y: 483, width: 286 }),
+    block({ id: 'section-3', type: 'title', content: '### 3 왜 이렇게 꼬인 걸까?', x: 50, y: 409, width: 174 }),
+    block({ id: 'left-4', x: 40, y: 1031, width: 286 }),
+    block({ id: 'right-4', x: 358, y: 1007, width: 291 }),
+    block({ id: 'sub-3', type: 'title', content: '#### 문법책의 현실', x: 40, y: 458, width: 117 }),
+    block({ id: 'sub-4', type: 'title', content: '#### 5개 국어', x: 40, y: 1007, width: 196 }),
+  ];
+  assert.deepEqual(orderBlocks(blocks, 720).map((item) => item.id), [
+    'section-3',
+    'sub-3',
+    'left-3',
+    'right-3',
+    'section-4',
+    'sub-4',
+    'left-4',
+    'right-4',
+  ]);
+});
+
 test('한 열만 있으면 세로 위치순을 유지한다', () => {
   const blocks = [
     block({ id: 'later', x: 30, y: 200 }),
@@ -165,7 +188,7 @@ test('낮은 신뢰도 텍스트는 삭제하지 않고 검수 표시를 붙인�
   );
   assert.equal(result.layoutMode, 'coordinates');
   assert.match(result.markdown, /본문/);
-  assert.match(result.markdown, /\[검수 필요: 낮은 신뢰도 70%\]/);
+  assert.match(result.markdown, /\[검수 필요: 최저 신뢰도 65%\]/);
   assert.equal(result.needsReview, true);
 });
 

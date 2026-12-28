@@ -42,6 +42,13 @@ function orderSegment(segment: PositionedBlock[]): PositionedBlock[] {
   return [...segment].sort(compareBlocks);
 }
 
+function isSectionAnchor(block: PositionedBlock): boolean {
+  if (block.column === 'full') return true;
+  if (block.type.toLowerCase() !== 'title') return false;
+  const heading = block.content.match(/^\s*(#{1,6})\s+/);
+  return heading !== null && heading[1].length <= 3;
+}
+
 export function orderBlocks(blocks: OcrBlock[], pageWidth: number): PositionedBlock[] {
   if (pageWidth <= 0) {
     return blocks
@@ -49,10 +56,10 @@ export function orderBlocks(blocks: OcrBlock[], pageWidth: number): PositionedBl
       .sort(compareBlocks);
   }
   const positioned = blocks.map((block) => withReviewState(block, columnFor(block, pageWidth)));
-  const fullWidth = positioned.filter((block) => block.column === 'full').sort(compareBlocks);
-  const regular = positioned.filter((block) => block.column !== 'full');
+  const anchors = positioned.filter(isSectionAnchor).sort(compareBlocks);
+  const regular = positioned.filter((block) => !isSectionAnchor(block));
 
-  if (fullWidth.length === 0) {
+  if (anchors.length === 0) {
     const left = regular.filter((block) => block.column === 'left').sort(compareBlocks);
     const right = regular.filter((block) => block.column === 'right').sort(compareBlocks);
     if (left.length > 0 && right.length > 0) return [...left, ...right];
@@ -61,7 +68,7 @@ export function orderBlocks(blocks: OcrBlock[], pageWidth: number): PositionedBl
 
   const ordered: PositionedBlock[] = [];
   let remaining = regular;
-  for (const block of fullWidth) {
+  for (const block of anchors) {
     const before = remaining.filter((candidate) => candidate.topLeftY < block.topLeftY);
     remaining = remaining.filter((candidate) => candidate.topLeftY >= block.topLeftY);
     ordered.push(...orderSegment(before), block);
@@ -101,9 +108,10 @@ function minimumValue(values: (number | null)[]): number | null {
 function markdownForBlock(block: PositionedBlock): string {
   const content = block.content.trim();
   if (!block.lowConfidence) return content;
-  const score = block.confidence.average;
+  const score = block.confidence.minimum ?? block.confidence.average;
+  const label = block.confidence.minimum === null ? '평균' : '최저';
   const suffix = score === null ? '' : ` ${Math.round(score * 100)}%`;
-  return `${content}\n\n> [검수 필요: 낮은 신뢰도${suffix}]`;
+  return `${content}\n\n> [검수 필요: ${label} 신뢰도${suffix}]`;
 }
 
 export function assembleOcrPage(page: OcrPage): ExtractionResult {
