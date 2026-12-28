@@ -49,6 +49,34 @@ function isSectionAnchor(block: PositionedBlock): boolean {
   return heading !== null && heading[1].length <= 3;
 }
 
+function orderAnchoredSegment(segment: PositionedBlock[]): PositionedBlock[] {
+  const anchors = segment.filter(isSectionAnchor);
+  if (anchors.length === 0) {
+    const left = segment.filter((block) => block.column === 'left').sort(compareBlocks);
+    const right = segment.filter((block) => block.column === 'right').sort(compareBlocks);
+    if (left.length > 0 && right.length > 0) return [...left, ...right];
+    return segment.sort(compareBlocks).map((block) => ({ ...block, column: 'single' }));
+  }
+
+  const hasLeftAnchor = anchors.some((block) => block.column === 'left');
+  const hasRightAnchor = anchors.some((block) => block.column === 'right');
+  if (hasLeftAnchor && hasRightAnchor) {
+    const left = segment.filter((block) => block.column === 'left').sort(compareBlocks);
+    const right = segment.filter((block) => block.column === 'right').sort(compareBlocks);
+    return [...left, ...right];
+  }
+
+  const ordered: PositionedBlock[] = [];
+  let remaining = segment.filter((block) => !isSectionAnchor(block));
+  for (const block of anchors.sort(compareBlocks)) {
+    const before = remaining.filter((candidate) => candidate.topLeftY < block.topLeftY);
+    remaining = remaining.filter((candidate) => candidate.topLeftY >= block.topLeftY);
+    ordered.push(...orderSegment(before), block);
+  }
+  ordered.push(...orderSegment(remaining));
+  return ordered;
+}
+
 export function orderBlocks(blocks: OcrBlock[], pageWidth: number): PositionedBlock[] {
   if (pageWidth <= 0) {
     return blocks
@@ -56,24 +84,19 @@ export function orderBlocks(blocks: OcrBlock[], pageWidth: number): PositionedBl
       .sort(compareBlocks);
   }
   const positioned = blocks.map((block) => withReviewState(block, columnFor(block, pageWidth)));
-  const anchors = positioned.filter(isSectionAnchor).sort(compareBlocks);
-  const regular = positioned.filter((block) => !isSectionAnchor(block));
+  const fullAnchors = positioned.filter((block) => block.column === 'full').sort(compareBlocks);
+  const regular = positioned.filter((block) => block.column !== 'full');
 
-  if (anchors.length === 0) {
-    const left = regular.filter((block) => block.column === 'left').sort(compareBlocks);
-    const right = regular.filter((block) => block.column === 'right').sort(compareBlocks);
-    if (left.length > 0 && right.length > 0) return [...left, ...right];
-    return regular.sort(compareBlocks).map((block) => ({ ...block, column: 'single' }));
-  }
+  if (fullAnchors.length === 0) return orderAnchoredSegment(regular);
 
   const ordered: PositionedBlock[] = [];
   let remaining = regular;
-  for (const block of anchors) {
+  for (const block of fullAnchors) {
     const before = remaining.filter((candidate) => candidate.topLeftY < block.topLeftY);
     remaining = remaining.filter((candidate) => candidate.topLeftY >= block.topLeftY);
-    ordered.push(...orderSegment(before), block);
+    ordered.push(...orderAnchoredSegment(before), block);
   }
-  ordered.push(...orderSegment(remaining));
+  ordered.push(...orderAnchoredSegment(remaining));
   return ordered;
 }
 
@@ -123,7 +146,7 @@ export function assembleOcrPage(page: OcrPage): ExtractionResult {
   const coverage = markdownLength === 0 ? 1 : blockLength / markdownLength;
   const hasUnsupportedContent = page.blocks.some((block) => {
     const type = block.type.toLowerCase();
-    return type !== 'header' && type !== 'footer' && block.content.trim().length === 0;
+    return !IGNORED_BLOCK_TYPES.has(type) && !isUsableBlock(block);
   });
   const canUseCoordinates =
     candidates.length > 0 &&

@@ -104,6 +104,44 @@ test('열 너비의 상위 제목도 다음 섹션의 경계로 사용한다', (
   ]);
 });
 
+test('양쪽 열의 섹션 제목은 왼쪽 열부터 읽는다', () => {
+  const blocks = [
+    block({ id: 'left-title', type: 'title', content: '### 왼쪽', x: 20, y: 100 }),
+    block({ id: 'left-body', x: 20, y: 150 }),
+    block({ id: 'right-title', type: 'title', content: '### 오른쪽', x: 400, y: 50 }),
+    block({ id: 'right-body', x: 400, y: 80 }),
+  ];
+  assert.deepEqual(orderBlocks(blocks, 720).map((item) => item.id), [
+    'left-title',
+    'left-body',
+    'right-title',
+    'right-body',
+  ]);
+});
+
+test('전체 너비 경계 안에서도 양쪽 열의 섹션 순서를 유지한다', () => {
+  const blocks = [
+    block({ id: 'left-after', x: 20, y: 250 }),
+    block({ id: 'divider', type: 'title', content: '## 다음', x: 20, y: 200, width: 680 }),
+    block({ id: 'right-title', type: 'title', content: '### 오른쪽', x: 400, y: 50 }),
+    block({ id: 'start', type: 'title', content: '# 시작', x: 20, y: 0, width: 680 }),
+    block({ id: 'left-title', type: 'title', content: '### 왼쪽', x: 20, y: 100 }),
+    block({ id: 'right-body', x: 400, y: 80 }),
+    block({ id: 'left-body', x: 20, y: 150 }),
+    block({ id: 'right-after', x: 400, y: 260 }),
+  ];
+  assert.deepEqual(orderBlocks(blocks, 720).map((item) => item.id), [
+    'start',
+    'left-title',
+    'left-body',
+    'right-title',
+    'right-body',
+    'divider',
+    'left-after',
+    'right-after',
+  ]);
+});
+
 test('한 열만 있으면 세로 위치순을 유지한다', () => {
   const blocks = [
     block({ id: 'later', x: 30, y: 200 }),
@@ -127,6 +165,25 @@ test('좌표가 잘못된 블록은 조립하지 않고 fallback한다', () => {
   );
   assert.equal(result.layoutMode, 'markdown-fallback');
   assert.equal(result.markdown, '원문');
+});
+
+test('유효한 블록과 잘못된 좌표 블록이 섞여도 원문 Markdown을 보존한다', () => {
+  const valid = block({ content: '가'.repeat(100), y: 100, width: 680 });
+  const invalid = block({ content: '중요', y: 200, width: 680 });
+  invalid.topLeftX = Number.NaN;
+  const markdown = `${valid.content}\n\n${invalid.content}`;
+  const result = assembleOcrPage(
+    page({
+      markdown,
+      blocks: [valid, invalid],
+      hasConfidenceScores: true,
+      averageConfidence: 0.99,
+      minimumConfidence: 0.99,
+    }),
+  );
+  assert.equal(result.layoutMode, 'markdown-fallback');
+  assert.equal(result.markdown, markdown);
+  assert.equal(result.needsReview, true);
 });
 
 test('빈 이미지 블록이 있으면 내용을 잃지 않도록 fallback한다', () => {
