@@ -227,6 +227,8 @@ export default function App() {
             hasPdf={!!pdf.doc}
             running={extraction.running}
             paused={extraction.paused}
+            cancelled={extraction.cancelled}
+            stage={extraction.stage}
             progress={extraction.progress}
             failedCount={extraction.failedCount}
             errorMessages={errorMessages}

@@ -10,6 +10,10 @@ export const MODEL_OPTIONS = [
   { value: 'mistral-large-4-0', label: 'Mistral Large 4' },
 ];
 
+export const EXTRACTION_TIMEOUT_MS = 90_000;
+const EXTRACTION_TIMEOUT_MESSAGE =
+  'Mistral API 응답이 90초 이상 없어 요청을 취소했습니다. 네트워크 연결을 확인한 후 실패한 페이지만 다시 시도해 주세요.';
+
 const SYSTEM_PROMPT = `당신은 책 스캔 이미지를 읽기 편한 마크다운으로 변환하는 OCR 엔진입니다. 아래 규칙을 엄격히 따르세요.
 
 1. 원문 유지: 내용을 요약하거나 생략하지 말고 보이는 그대로 추출합니다.
@@ -69,9 +73,18 @@ export async function extractMarkdownFromImage(
         ? '이 이미지는 두 페이지 펼침 스캔의 오른쪽 절반입니다.'
         : '이 이미지는 책 스캔 페이지입니다.';
 
-  let res: Response;
+  const controller = new AbortController();
+  let timedOut = false;
+  const handleAbort = () => controller.abort();
+  if (signal.aborted) handleAbort();
+  else signal.addEventListener('abort', handleAbort, { once: true });
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, EXTRACTION_TIMEOUT_MS);
+
   try {
-    res = await fetch('https://api.mistral.ai/v1/chat/completions', {
+    const res = await fetch('https://api.mistral.ai/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -94,36 +107,42 @@ export async function extractMarkdownFromImage(
           },
         ],
         temperature: model.startsWith('mistral-5') ? 1.0 : 0.1,
+        ...(model.startsWith('mistral-5') ? { reasoning_effort: 'low' } : {}),
       }),
-      signal,
+      signal: controller.signal,
     });
+
+    if (!res.ok) {
+      throw new MistralError(mapApiError(res.status, await readApiError(res)), res.status);
+    }
+
+    const data = (await res.json()) as {
+      choices?: {
+        message?: {
+          content?: string | { type?: string; text?: string }[] | null;
+        };
+      }[];
+    };
+    const content = data.choices?.[0]?.message?.content;
+    const text = (typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content.map((part) => part.text ?? '').join('')
+        : ''
+    ).trim();
+    if (!text) {
+      throw new MistralError('응답에서 텍스트를 찾지 못했습니다. 해당 페이지만 다시 시도해 주세요.');
+    }
+    return text;
   } catch (e) {
-    if (e instanceof Error && e.name === 'AbortError') throw e;
+    if (timedOut) throw new MistralError(EXTRACTION_TIMEOUT_MESSAGE);
+    if (e instanceof MistralError) throw e;
+    if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) throw e;
     throw new MistralError('네트워크 오류가 발생했습니다. 인터넷 연결과 Mistral API 접근 가능 여부를 확인해 주세요.');
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', handleAbort);
   }
-
-  if (!res.ok) {
-    throw new MistralError(mapApiError(res.status, await readApiError(res)), res.status);
-  }
-
-  const data = (await res.json()) as {
-    choices?: {
-      message?: {
-        content?: string | { type?: string; text?: string }[] | null;
-      };
-    }[];
-  };
-  const content = data.choices?.[0]?.message?.content;
-  const text = (typeof content === 'string'
-    ? content
-    : Array.isArray(content)
-      ? content.map((part) => part.text ?? '').join('')
-      : ''
-  ).trim();
-  if (!text) {
-    throw new MistralError('응답에서 텍스트를 찾지 못했습니다. 해당 페이지만 다시 시도해 주세요.');
-  }
-  return text;
 }
 
 export async function validateApiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
