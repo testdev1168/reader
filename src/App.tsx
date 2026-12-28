@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { BeforeInstallPromptEvent, ToastData, ToastType } from './types';
+import type { BeforeInstallPromptEvent, ExtractionEngine, ToastData, ToastType } from './types';
 import { usePdf } from './hooks/usePdf';
 import { useExtraction } from './hooks/useExtraction';
 import { useReaderSettings } from './hooks/useReaderSettings';
 import { formatPageRange, parsePageRange } from './lib/range';
-import { loadApiKey, saveApiKey } from './lib/storage';
+import {
+  loadApiKey,
+  loadExtractionEngine,
+  loadVisionModel,
+  saveApiKey,
+  saveExtractionEngine,
+  saveVisionModel,
+} from './lib/storage';
 import { copyText, downloadTextFile, markdownFileName } from './lib/utils';
 import { Header } from './components/Header';
 import { PdfPanel } from './components/PdfPanel';
@@ -18,11 +25,14 @@ export default function App() {
   const pdf = usePdf();
   const reader = useReaderSettings();
   const [apiKey, setApiKey] = useState(loadApiKey);
+  const [engine, setEngine] = useState<ExtractionEngine>(loadExtractionEngine);
+  const [visionModel, setVisionModel] = useState(loadVisionModel);
   const [apiModalOpen, setApiModalOpen] = useState(false);
   const [rangeText, setRangeText] = useState('');
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitRatio, setSplitRatio] = useState(0.5);
-  const [highContrast, setHighContrast] = useState(true);
+  const [upscaleEnabled, setUpscaleEnabled] = useState(false);
+  const [highContrast, setHighContrast] = useState(false);
   const [tab, setTab] = useState<ViewerTab>('preview');
   const [manualMarkdown, setManualMarkdown] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
@@ -78,8 +88,26 @@ export default function App() {
     }
     setManualMarkdown(null);
     setTab('preview');
-    void extraction.start(parsed.pages, { split: splitEnabled, splitRatio, highContrast });
-  }, [apiKey, parsed, showToast, extraction, splitEnabled, splitRatio, highContrast]);
+    void extraction.start(parsed.pages, {
+      split: splitEnabled,
+      splitRatio,
+      highContrast,
+      upscale: upscaleEnabled,
+      engine,
+      visionModel,
+    });
+  }, [
+    apiKey,
+    parsed,
+    showToast,
+    extraction,
+    splitEnabled,
+    splitRatio,
+    highContrast,
+    upscaleEnabled,
+    engine,
+    visionModel,
+  ]);
 
   const handleRetry = useCallback(() => {
     setManualMarkdown(null);
@@ -129,12 +157,16 @@ export default function App() {
   }, [markdown, pdf.fileName, showToast]);
 
   const handleSaveApiKey = useCallback(
-    (key: string) => {
+    (key: string, nextEngine: ExtractionEngine, nextVisionModel: string) => {
       setApiKey(key);
       saveApiKey(key);
+      setEngine(nextEngine);
+      saveExtractionEngine(nextEngine);
+      setVisionModel(nextVisionModel);
+      saveVisionModel(nextVisionModel);
       setApiModalOpen(false);
       showToast(
-        key ? 'API 키가 브라우저에 저장되었습니다.' : 'API 키를 삭제했습니다.',
+        key ? 'API 키와 추출 설정이 브라우저에 저장되었습니다.' : 'API 키를 삭제했습니다.',
         'success',
       );
     },
@@ -202,6 +234,8 @@ export default function App() {
             onSplitRatioChange={setSplitRatio}
             highContrast={highContrast}
             onHighContrastChange={setHighContrast}
+            upscaleEnabled={upscaleEnabled}
+            onUpscaleEnabledChange={setUpscaleEnabled}
             units={extraction.units}
             controlsDisabled={extraction.running}
             running={extraction.running}
@@ -255,6 +289,8 @@ export default function App() {
       <ApiKeyModal
         open={apiModalOpen}
         apiKey={apiKey}
+        engine={engine}
+        visionModel={visionModel}
         onClose={() => setApiModalOpen(false)}
         onSave={handleSaveApiKey}
       />

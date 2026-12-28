@@ -41,6 +41,8 @@ interface PdfPanelProps {
   onSplitRatioChange: (value: number) => void;
   highContrast: boolean;
   onHighContrastChange: (value: boolean) => void;
+  upscaleEnabled: boolean;
+  onUpscaleEnabledChange: (value: boolean) => void;
   units: ExtractUnit[];
   controlsDisabled: boolean;
   running: boolean;
@@ -84,6 +86,8 @@ export function PdfPanel(props: PdfPanelProps) {
     onSplitRatioChange,
     highContrast,
     onHighContrastChange,
+    upscaleEnabled,
+    onUpscaleEnabledChange,
     units,
     controlsDisabled,
     running,
@@ -96,6 +100,7 @@ export function PdfPanel(props: PdfPanelProps) {
   const [activePage, setActivePage] = useState(1);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [activePageIsPortrait, setActivePageIsPortrait] = useState<boolean | null>(null);
   const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
 
   // PDF가 바뀌면 썸네일/미리보기를 초기화하고 썸네일을 순차 생성
@@ -127,18 +132,24 @@ export function PdfPanel(props: PdfPanelProps) {
   useEffect(() => {
     if (!doc) {
       setPreviewUrl(null);
+      setActivePageIsPortrait(null);
       return;
     }
     let cancelled = false;
     setPreviewLoading(true);
+    setActivePageIsPortrait(null);
     const timer = setTimeout(() => {
       void (async () => {
         try {
           const canvas = await renderPageCanvas(doc, activePage, 1000, highContrast);
           if (cancelled) return;
+          setActivePageIsPortrait(canvas.height > canvas.width);
           setPreviewUrl(canvasToDataUrl(canvas, 0.85));
         } catch {
-          if (!cancelled) setPreviewUrl(null);
+          if (!cancelled) {
+            setPreviewUrl(null);
+            setActivePageIsPortrait(null);
+          }
         } finally {
           if (!cancelled) setPreviewLoading(false);
         }
@@ -288,7 +299,23 @@ export function PdfPanel(props: PdfPanelProps) {
               icon={<Contrast className="h-4 w-4 text-slate-500" />}
               disabled={controlsDisabled}
             />
+            <Toggle
+              checked={upscaleEnabled}
+              onChange={onUpscaleEnabledChange}
+              label="변환 시 1600px 확대"
+              disabled={controlsDisabled}
+            />
           </div>
+
+          {splitEnabled && activePageIsPortrait && (
+            <p
+              className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-300"
+              role="alert"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              현재 페이지는 세로형 단일 페이지로 보입니다. 펼침 스캔이 아니면 좌/우 분할을 꺼 주세요.
+            </p>
+          )}
 
           {splitEnabled && (
             <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-2">

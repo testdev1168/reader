@@ -20,11 +20,13 @@ export async function renderPageCanvas(
   pageNumber: number,
   targetWidth: number,
   highContrast: boolean,
+  allowUpscale = true,
 ): Promise<HTMLCanvasElement> {
   const page = await doc.getPage(pageNumber);
   try {
     const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: targetWidth / base.width });
+    const scale = targetWidth / base.width;
+    const viewport = page.getViewport({ scale: allowUpscale ? scale : Math.min(1, scale) });
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.floor(viewport.width));
     canvas.height = Math.max(1, Math.floor(viewport.height));
@@ -104,7 +106,7 @@ export async function renderUnitJpegBase64(
 ): Promise<string> {
   let canvas = cache.canvas;
   if (!canvas || cache.pageNumber !== unit.pageNumber) {
-    canvas = await renderPageCanvas(doc, unit.pageNumber, 1600, options.highContrast);
+    canvas = await renderPageCanvas(doc, unit.pageNumber, 1600, options.highContrast, options.upscale);
     cache.pageNumber = unit.pageNumber;
     cache.canvas = canvas;
   }

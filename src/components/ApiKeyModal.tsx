@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Loader2, Trash2, X } from 'lucide-react';
-import { OCR_MODEL, validateApiKey } from '../lib/mistral';
+import type { ExtractionEngine } from '../types';
+import { OCR_MODEL, VISION_MODEL_OPTIONS, validateApiKey } from '../lib/mistral';
 import { cx } from '../lib/utils';
 
 interface ApiKeyModalProps {
   open: boolean;
   apiKey: string;
+  engine: ExtractionEngine;
+  visionModel: string;
   onClose: () => void;
-  onSave: (key: string) => void;
+  onSave: (key: string, engine: ExtractionEngine, visionModel: string) => void;
 }
 
-export function ApiKeyModal({ open, apiKey, onClose, onSave }: ApiKeyModalProps) {
+export function ApiKeyModal({ open, apiKey, engine, visionModel, onClose, onSave }: ApiKeyModalProps) {
   const [keyInput, setKeyInput] = useState(apiKey);
+  const [engineInput, setEngineInput] = useState<ExtractionEngine>(engine);
+  const [modelInput, setModelInput] = useState(visionModel);
   const [showKey, setShowKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -19,10 +24,12 @@ export function ApiKeyModal({ open, apiKey, onClose, onSave }: ApiKeyModalProps)
   useEffect(() => {
     if (open) {
       setKeyInput(apiKey);
+      setEngineInput(engine);
+      setModelInput(visionModel);
       setTestResult(null);
       setShowKey(false);
     }
-  }, [open, apiKey]);
+  }, [open, apiKey, engine, visionModel]);
 
   if (!open) return null;
 
@@ -41,7 +48,7 @@ export function ApiKeyModal({ open, apiKey, onClose, onSave }: ApiKeyModalProps)
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
       <div
-        className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -84,10 +91,47 @@ export function ApiKeyModal({ open, apiKey, onClose, onSave }: ApiKeyModalProps)
           </button>
         </div>
 
-        <div className="mt-4 rounded-xl border border-slate-700 bg-slate-950/60 px-3 py-2.5">
-          <p className="text-xs font-medium text-slate-300">추출 엔진 · Mistral OCR 4.1</p>
-          <p className="mt-1 font-mono text-[11px] text-cyan-300">{OCR_MODEL}</p>
-        </div>
+        <label htmlFor="extraction-engine" className="mb-1.5 mt-4 block text-xs font-medium text-slate-400">
+          추출 엔진
+        </label>
+        <select
+          id="extraction-engine"
+          value={engineInput}
+          onChange={(e) => setEngineInput(e.target.value as ExtractionEngine)}
+          className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-cyan-500"
+        >
+          <option value="ocr">전용 OCR</option>
+          <option value="vision">Vision · 문맥 지시 적용</option>
+        </select>
+
+        {engineInput === 'ocr' ? (
+          <div className="mt-3 rounded-xl border border-slate-700 bg-slate-950/60 px-3 py-2.5">
+            <p className="text-xs font-medium text-slate-300">전용 OCR 모델</p>
+            <p className="mt-1 font-mono text-[11px] text-cyan-300">{OCR_MODEL}</p>
+            <p className="mt-2 text-xs leading-relaxed text-slate-500">사용자 지정 프롬프트는 받지 않습니다.</p>
+          </div>
+        ) : (
+          <div className="mt-3">
+            <label htmlFor="vision-model" className="mb-1.5 block text-xs font-medium text-slate-400">
+              Vision 모델
+            </label>
+            <select
+              id="vision-model"
+              value={modelInput}
+              onChange={(e) => setModelInput(e.target.value)}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-cyan-500"
+            >
+              {VISION_MODEL_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+              원문 유지, 문단 흐름, 구조 보존, 판독 불가 표기 지시를 적용합니다.
+            </p>
+          </div>
+        )}
 
         {testResult && (
           <p
@@ -112,10 +156,10 @@ export function ApiKeyModal({ open, apiKey, onClose, onSave }: ApiKeyModalProps)
           >
             Mistral Console
           </a>
-          에서 발급받을 수 있습니다. 스캔 문서 추출에는 전용 OCR을 사용하며 Vision 모델 호출이나 자동 폴백은 하지 않습니다.
+          에서 발급받을 수 있습니다. 선택한 엔진만 호출하며 자동 폴백은 하지 않습니다.
         </p>
         <p className="mt-2 text-xs leading-relaxed text-slate-500">
-          OCR은 페이지 단위로 과금될 수 있으며, 문장 이어붙이기·판독 불가 표기·노이즈 제거 및 구조 보존 결과는 기존 Vision 프롬프트와 다를 수 있습니다. 머리글·바닥글은 제외하고 이미지는 추출하지 않도록 요청합니다.
+          API 호출에는 과금이 발생할 수 있습니다. 전체 변환 전에 같은 페이지로 품질을 먼저 확인해 주세요. 전용 OCR은 머리글·바닥글을 제외하고 이미지는 추출하지 않도록 요청합니다.
         </p>
 
         <div className="mt-5 flex items-center gap-2">
@@ -132,7 +176,7 @@ export function ApiKeyModal({ open, apiKey, onClose, onSave }: ApiKeyModalProps)
           {apiKey && (
             <button
               type="button"
-              onClick={() => onSave('')}
+              onClick={() => onSave('', engineInput, modelInput)}
               className="flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/10"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -141,7 +185,7 @@ export function ApiKeyModal({ open, apiKey, onClose, onSave }: ApiKeyModalProps)
           )}
           <button
             type="button"
-            onClick={() => onSave(keyInput.trim())}
+            onClick={() => onSave(keyInput.trim(), engineInput, modelInput)}
             className="rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 px-4 py-2 text-xs font-semibold text-white hover:from-cyan-400 hover:to-blue-400"
           >
             저장

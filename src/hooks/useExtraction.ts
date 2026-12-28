@@ -1,9 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { ExtractUnit, ExtractionStage, RenderOptions, ToastType } from '../types';
+import type { ExtractUnit, ExtractionStage, ExtractionOptions, ToastType } from '../types';
 import { renderUnitJpegBase64 } from '../lib/pdf';
 import type { PageCanvasCache } from '../lib/pdf';
-import { extractMarkdownFromImage } from '../lib/mistral';
+import {
+  DEFAULT_VISION_MODEL,
+  extractMarkdownFromImage,
+  extractMarkdownWithVision,
+} from '../lib/mistral';
 import { delay } from '../lib/utils';
 
 interface Params {
@@ -42,7 +46,7 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
   const [stage, setStage] = useState<ExtractionStage>(null);
   const controlRef = useRef({ paused: false, cancelled: false });
   const abortRef = useRef<AbortController | null>(null);
-  const lastOptionsRef = useRef<RenderOptions | null>(null);
+  const lastOptionsRef = useRef<ExtractionOptions | null>(null);
   const runningRef = useRef(false);
   const processedIdsRef = useRef<Set<string>>(new Set());
 
@@ -59,7 +63,7 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
   }, []);
 
   const processQueue = useCallback(
-    async (queue: ExtractUnit[], options: RenderOptions) => {
+    async (queue: ExtractUnit[], options: ExtractionOptions) => {
       const doc = getDoc();
       if (!doc || queue.length === 0 || runningRef.current) return;
       runningRef.current = true;
@@ -87,7 +91,10 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
               break;
             }
             setStage('requesting');
-            const md = await extractMarkdownFromImage(apiKey, jpeg, controller.signal);
+            const md =
+              options.engine === 'vision'
+                ? await extractMarkdownWithVision(apiKey, options.visionModel, jpeg, unit.half, controller.signal)
+                : await extractMarkdownFromImage(apiKey, jpeg, controller.signal);
             patchUnit(unit.id, { status: 'done', markdown: md });
           } catch (e) {
             if (controlRef.current.cancelled) {
@@ -123,7 +130,7 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
   );
 
   const start = useCallback(
-    async (pages: number[], options: RenderOptions) => {
+    async (pages: number[], options: ExtractionOptions) => {
       if (runningRef.current) return;
       if (!apiKey) {
         onToast('API 키를 먼저 입력해 주세요.', 'error');
@@ -151,7 +158,14 @@ export function useExtraction({ getDoc, apiKey, onToast }: Params) {
       onToast('API 키를 먼저 입력해 주세요.', 'error');
       return;
     }
-    const options = lastOptionsRef.current ?? { split: false, splitRatio: 0.5, highContrast: false };
+    const options: ExtractionOptions = lastOptionsRef.current ?? {
+      split: false,
+      splitRatio: 0.5,
+      highContrast: false,
+      upscale: false,
+      engine: 'ocr',
+      visionModel: DEFAULT_VISION_MODEL,
+    };
     await processQueue(failed, options);
   }, [units, apiKey, onToast, processQueue]);
 
