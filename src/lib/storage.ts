@@ -20,7 +20,7 @@ export function saveApiKey(key: string): void {
 }
 
 export function loadExtractionEngine(): ExtractionEngine {
-  return localStorage.getItem(ENGINE_STORAGE) === 'vision' ? 'vision' : 'ocr';
+  return localStorage.getItem(ENGINE_STORAGE) === 'ocr' ? 'ocr' : 'vision';
 }
 
 export function saveExtractionEngine(engine: ExtractionEngine): void {

@@ -97,8 +97,8 @@ export function ApiKeyModal({ open, apiKey, engine, onClose, onSave }: ApiKeyMod
           onChange={(e) => setEngineInput(e.target.value as ExtractionEngine)}
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-cyan-500"
         >
+          <option value="vision">Vision · Mistral 5 Flash (기본)</option>
           <option value="ocr">전용 OCR</option>
-          <option value="vision">Vision · Mistral 5 Flash</option>
         </select>
 
         <div className="mt-3 rounded-xl border border-slate-700 bg-slate-950/60 px-3 py-2.5">
