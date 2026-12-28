@@ -1,6 +1,6 @@
-import type { Half } from '../types';
+import type { Half, OcrBlock, OcrPage, PageImage } from '../types';
 
-export const OCR_MODEL = 'mistral-ocr-latest';
+export const OCR_MODEL = 'mistral-ocr-4-1';
 export const DEFAULT_VISION_MODEL = 'mistral-5-0-flash';
 export const VISION_MODEL_OPTIONS = [
   { value: 'mistral-5-0-flash', label: 'Mistral 5 Flash (권장)' },
@@ -30,6 +30,31 @@ const SYSTEM_PROMPT = `당신은 책 스캔 이미지를 읽기 편한 마크다
 6. 출력 형식: 인사말이나 부연 설명 없이 순수 마크다운 결과만 반환합니다.`;
 
 type MistralErrorKind = 'api' | 'network' | 'timeout' | 'empty';
+
+interface OcrResponseBlock {
+  type?: string;
+  content?: string | null;
+  top_left_x?: number;
+  top_left_y?: number;
+  bottom_right_x?: number;
+  bottom_right_y?: number;
+  confidence_scores?: {
+    average_content_confidence_score?: number | null;
+    minimum_content_confidence_score?: number | null;
+    block_type_confidence_score?: number | null;
+  } | null;
+}
+
+interface OcrResponsePage {
+  index?: number;
+  markdown?: string | null;
+  dimensions?: { width?: number; height?: number };
+  blocks?: OcrResponseBlock[] | null;
+  confidence_scores?: {
+    average_page_confidence_score?: number | null;
+    minimum_page_confidence_score?: number | null;
+  } | null;
+}
 
 export class MistralError extends Error {
   readonly status?: number;
@@ -122,11 +147,50 @@ async function withTimeout<T>(
   }
 }
 
-export async function extractMarkdownFromImage(
-  apiKey: string,
-  jpegBase64: string,
-  signal: AbortSignal,
-): Promise<string> {
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function normalizeBlock(block: OcrResponseBlock, pageIndex: number, blockIndex: number): OcrBlock {
+  return {
+    id: `p${pageIndex}-b${blockIndex}`,
+    type: block.type ?? 'text',
+    content: block.content ?? '',
+    topLeftX: numberOrNull(block.top_left_x) ?? Number.NaN,
+    topLeftY: numberOrNull(block.top_left_y) ?? Number.NaN,
+    bottomRightX: numberOrNull(block.bottom_right_x) ?? Number.NaN,
+    bottomRightY: numberOrNull(block.bottom_right_y) ?? Number.NaN,
+    confidence: {
+      average: numberOrNull(block.confidence_scores?.average_content_confidence_score),
+      minimum: numberOrNull(block.confidence_scores?.minimum_content_confidence_score),
+      type: numberOrNull(block.confidence_scores?.block_type_confidence_score),
+    },
+  };
+}
+
+function normalizePage(page: OcrResponsePage, pageIndex: number): OcrPage {
+  const blocks = (page.blocks ?? []).map((block, blockIndex) => normalizeBlock(block, pageIndex, blockIndex));
+  const confidence = page.confidence_scores;
+  return {
+    index: page.index ?? pageIndex,
+    markdown: page.markdown ?? '',
+    width: numberOrNull(page.dimensions?.width) ?? 0,
+    height: numberOrNull(page.dimensions?.height) ?? 0,
+    blocks,
+    averageConfidence: numberOrNull(confidence?.average_page_confidence_score),
+    minimumConfidence: numberOrNull(confidence?.minimum_page_confidence_score),
+    hasConfidenceScores:
+      Boolean(confidence) ||
+      blocks.some(
+        (block) =>
+          block.confidence.average !== null ||
+          block.confidence.minimum !== null ||
+          block.confidence.type !== null,
+      ),
+  };
+}
+
+async function extractOcrPages(apiKey: string, dataUrl: string, signal: AbortSignal): Promise<OcrPage[]> {
   return withTimeout(signal, OCR_TIMEOUT_MS, OCR_TIMEOUT_MESSAGE, async (requestSignal) => {
     const res = await fetch('https://api.mistral.ai/v1/ocr', {
       method: 'POST',
@@ -139,13 +203,15 @@ export async function extractMarkdownFromImage(
         model: OCR_MODEL,
         document: {
           type: 'image_url',
-          image_url: `data:image/jpeg;base64,${jpegBase64}`,
+          image_url: dataUrl,
         },
         include_image_base64: false,
-        include_blocks: false,
+        include_blocks: true,
         image_limit: 0,
-        extract_header: false,
-        extract_footer: false,
+        extract_header: true,
+        extract_footer: true,
+        confidence_scores_granularity: 'block',
+        table_format: 'markdown',
       }),
       signal: requestSignal,
     });
@@ -154,25 +220,46 @@ export async function extractMarkdownFromImage(
       throw new MistralError(mapApiError(res.status, await readApiError(res)), res.status);
     }
 
-    const data = (await res.json()) as {
-      pages?: { markdown?: string | null }[];
-    };
-    const text = (data.pages ?? [])
-      .map((page) => page.markdown ?? '')
-      .filter((markdown) => markdown.trim())
-      .join('\n\n')
-      .trim();
-    if (!text) {
+    const data = (await res.json()) as { pages?: OcrResponsePage[] };
+    const pages = (data.pages ?? []).map(normalizePage);
+    const hasText = pages.some(
+      (page) => page.markdown.trim().length > 0 || page.blocks.some((block) => block.content.trim().length > 0),
+    );
+    if (!hasText) {
       throw new MistralError('OCR 응답에서 텍스트를 찾지 못했습니다. 해당 페이지만 다시 시도해 주세요.', undefined, 'empty');
     }
-    return text;
+    return pages;
   });
 }
 
-export async function extractMarkdownWithVision(
+export async function extractOcrPagesFromImage(
+  apiKey: string,
+  image: PageImage,
+  signal: AbortSignal,
+): Promise<OcrPage[]> {
+  return extractOcrPages(apiKey, image.dataUrl, signal);
+}
+
+export async function extractMarkdownFromImage(
+  apiKey: string,
+  jpegBase64: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const pages = await extractOcrPages(apiKey, `data:image/jpeg;base64,${jpegBase64}`, signal);
+  const markdown = pages
+    .map((page) => page.markdown.trim())
+    .filter(Boolean)
+    .join('\n\n');
+  if (!markdown) {
+    throw new MistralError('OCR 응답에서 텍스트를 찾지 못했습니다. 해당 페이지만 다시 시도해 주세요.', undefined, 'empty');
+  }
+  return markdown;
+}
+
+async function extractVisionMarkdown(
   apiKey: string,
   model: string,
-  jpegBase64: string,
+  dataUrl: string,
   half: Half | null,
   signal: AbortSignal,
 ): Promise<string> {
@@ -201,7 +288,7 @@ export async function extractMarkdownWithVision(
               { type: 'text', text: `${hint} 시스템 지침에 따라 마크다운으로 변환해 주세요.` },
               {
                 type: 'image_url',
-                image_url: `data:image/jpeg;base64,${jpegBase64}`,
+                image_url: dataUrl,
               },
             ],
           },
@@ -235,6 +322,26 @@ export async function extractMarkdownWithVision(
     }
     return text;
   });
+}
+
+export async function extractMarkdownWithVisionImage(
+  apiKey: string,
+  model: string,
+  image: PageImage,
+  half: Half | null,
+  signal: AbortSignal,
+): Promise<string> {
+  return extractVisionMarkdown(apiKey, model, image.dataUrl, half, signal);
+}
+
+export async function extractMarkdownWithVision(
+  apiKey: string,
+  model: string,
+  jpegBase64: string,
+  half: Half | null,
+  signal: AbortSignal,
+): Promise<string> {
+  return extractVisionMarkdown(apiKey, model, `data:image/jpeg;base64,${jpegBase64}`, half, signal);
 }
 
 export async function validateApiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {

@@ -108,7 +108,9 @@ export function ApiKeyModal({ open, apiKey, engine, visionModel, onClose, onSave
           <div className="mt-3 rounded-xl border border-slate-700 bg-slate-950/60 px-3 py-2.5">
             <p className="text-xs font-medium text-slate-300">전용 OCR 모델</p>
             <p className="mt-1 font-mono text-[11px] text-cyan-300">{OCR_MODEL}</p>
-            <p className="mt-2 text-xs leading-relaxed text-slate-500">사용자 지정 프롬프트는 받지 않습니다.</p>
+            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+              사용자 지정 프롬프트는 받지 않지만 블록 좌표와 신뢰도 점수를 함께 받아 검수에 사용합니다.
+            </p>
           </div>
         ) : (
           <div className="mt-3">
@@ -159,7 +161,7 @@ export function ApiKeyModal({ open, apiKey, engine, visionModel, onClose, onSave
           에서 발급받을 수 있습니다. 선택한 엔진만 호출하며 자동 폴백은 하지 않습니다.
         </p>
         <p className="mt-2 text-xs leading-relaxed text-slate-500">
-          API 호출에는 과금이 발생할 수 있습니다. 전체 변환 전에 같은 페이지로 품질을 먼저 확인해 주세요. 전용 OCR은 머리글·바닥글을 제외하고 이미지는 추출하지 않도록 요청합니다.
+          API 호출에는 과금이 발생할 수 있습니다. 전체 변환 전에 같은 페이지로 품질을 먼저 확인해 주세요. 전용 OCR은 머리글·바닥글을 본문에서 분리하고 블록 좌표·신뢰도 정보를 함께 요청합니다.
         </p>
 
         <div className="mt-5 flex items-center gap-2">

@@ -1,10 +1,17 @@
 import * as pdfjsLib from 'pdfjs-dist';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { ExtractUnit, RenderOptions } from '../types';
+import type { ExtractUnit, PageImage, RenderOptions } from '../types';
 
-// Vite ?url import 사용 — base 경로(GitHub Pages/Netlify)와 자동 호환
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+
+interface PdfImageObject {
+  width: number;
+  height: number;
+  kind?: number;
+  data?: Uint8ClampedArray;
+  bitmap?: CanvasImageSource;
+}
 
 export async function loadPdfDocument(file: File): Promise<PDFDocumentProxy> {
   const data = await file.arrayBuffer();
@@ -40,7 +47,6 @@ export async function renderPageCanvas(
   }
 }
 
-// 고대비 + 그림자 완화: 감마 보정으로 어두운 부분 밝히기 → 대비 강화 (LUT로 고속 처리)
 function applyContrastFilter(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = image.data;
@@ -83,6 +89,10 @@ export function canvasToJpegBase64(canvas: HTMLCanvasElement, quality = 0.92): s
   return canvas.toDataURL('image/jpeg', quality).split(',')[1] ?? '';
 }
 
+export function canvasToPngDataUrl(canvas: HTMLCanvasElement): string {
+  return canvas.toDataURL('image/png');
+}
+
 export function canvasToDataUrl(canvas: HTMLCanvasElement, quality = 0.85): string {
   return canvas.toDataURL('image/jpeg', quality);
 }
@@ -92,28 +102,188 @@ export async function renderThumbnail(doc: PDFDocumentProxy, pageNumber: number)
   return canvasToDataUrl(canvas, 0.7);
 }
 
+function getImageObject(page: PDFPageProxy, id: string): Promise<PdfImageObject | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: PdfImageObject | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), 10_000);
+    try {
+      page.objs.get(id, (image: PdfImageObject) => finish(image));
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+async function findFullPageImage(page: PDFPageProxy): Promise<PdfImageObject | null> {
+  const operatorList = await page.getOperatorList();
+  const imageOperators = new Set<number>([
+    pdfjsLib.OPS.paintImageXObject,
+    pdfjsLib.OPS.paintInlineImageXObject,
+  ]);
+  const textOperators = new Set<number>([
+    pdfjsLib.OPS.showText,
+    pdfjsLib.OPS.showSpacedText,
+    pdfjsLib.OPS.nextLineShowText,
+    pdfjsLib.OPS.nextLineSetSpacingShowText,
+  ]);
+  const imageIds: string[] = [];
+  let hasText = false;
+  for (let index = 0; index < operatorList.fnArray.length; index++) {
+    const operator = operatorList.fnArray[index];
+    if (textOperators.has(operator)) hasText = true;
+    if (!imageOperators.has(operator)) continue;
+    const id = operatorList.argsArray[index]?.[0];
+    if (typeof id === 'string') imageIds.push(id);
+  }
+  if (hasText || imageIds.length !== 1 || page.rotate !== 0) return null;
+
+  const viewport = page.getViewport({ scale: 1 });
+  const image = await getImageObject(page, imageIds[0]);
+  if (!image || image.width <= 0 || image.height <= 0) return null;
+  const pageRatio = viewport.width / viewport.height;
+  const imageRatio = image.width / image.height;
+  const ratioDifference = Math.max(pageRatio / imageRatio, imageRatio / pageRatio);
+  return ratioDifference <= 1.08 ? image : null;
+}
+
+function drawImageObject(canvas: HTMLCanvasElement, image: PdfImageObject): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('캔버스를 초기화할 수 없습니다.');
+  if (image.bitmap) {
+    ctx.drawImage(image.bitmap, 0, 0, canvas.width, canvas.height);
+    return;
+  }
+  if (!image.data) throw new Error('PDF 이미지 데이터가 없습니다.');
+
+  const source = document.createElement('canvas');
+  source.width = image.width;
+  source.height = image.height;
+  const sourceCtx = source.getContext('2d');
+  if (!sourceCtx) throw new Error('캔버스를 초기화할 수 없습니다.');
+  const imageData = sourceCtx.createImageData(image.width, image.height);
+  const output = imageData.data;
+  const input = image.data;
+
+  if (image.kind === pdfjsLib.ImageKind.RGBA_32BPP) {
+    output.set(input);
+  } else if (image.kind === pdfjsLib.ImageKind.RGB_24BPP) {
+    for (let sourceIndex = 0, targetIndex = 0; targetIndex < output.length; sourceIndex += 3, targetIndex += 4) {
+      output[targetIndex] = input[sourceIndex];
+      output[targetIndex + 1] = input[sourceIndex + 1];
+      output[targetIndex + 2] = input[sourceIndex + 2];
+      output[targetIndex + 3] = 255;
+    }
+  } else if (image.kind === pdfjsLib.ImageKind.GRAYSCALE_1BPP) {
+    const rowBytes = Math.ceil(image.width / 8);
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < image.width; x++) {
+        const value = (input[y * rowBytes + (x >> 3)] & (128 >> (x & 7))) !== 0 ? 255 : 0;
+        const targetIndex = (y * image.width + x) * 4;
+        output[targetIndex] = value;
+        output[targetIndex + 1] = value;
+        output[targetIndex + 2] = value;
+        output[targetIndex + 3] = 255;
+      }
+    }
+  } else {
+    throw new Error('지원하지 않는 PDF 이미지 형식입니다.');
+  }
+
+  sourceCtx.putImageData(imageData, 0, 0);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(source, 0, 0);
+}
+
+async function renderEmbeddedPageCanvas(
+  doc: PDFDocumentProxy,
+  pageNumber: number,
+): Promise<HTMLCanvasElement | null> {
+  const page = await doc.getPage(pageNumber);
+  try {
+    const image = await findFullPageImage(page);
+    if (!image) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    drawImageObject(canvas, image);
+    return canvas;
+  } catch {
+    return null;
+  } finally {
+    page.cleanup();
+  }
+}
+
 export interface PageCanvasCache {
   pageNumber: number;
   canvas: HTMLCanvasElement | null;
+  source?: PageImage['source'];
 }
 
-// 펼침 분할 시 같은 페이지를 두 번 렌더링하지 않도록 직전 페이지 캔버스 재사용
+async function renderUnitCanvas(
+  doc: PDFDocumentProxy,
+  unit: ExtractUnit,
+  options: RenderOptions,
+  cache: PageCanvasCache,
+): Promise<{ canvas: HTMLCanvasElement; source: PageImage['source'] }> {
+  let canvas = cache.canvas;
+  let source = cache.source ?? 'rendered';
+  if (!canvas || cache.pageNumber !== unit.pageNumber) {
+    canvas = null;
+    source = 'rendered';
+    if (!options.highContrast && !options.upscale && !unit.half) {
+      canvas = await renderEmbeddedPageCanvas(doc, unit.pageNumber);
+      if (canvas && canvas.width > 1600) {
+        canvas = null;
+      } else if (canvas) {
+        source = 'embedded';
+      }
+    }
+    if (!canvas) {
+      canvas = await renderPageCanvas(doc, unit.pageNumber, 1600, options.highContrast, options.upscale);
+    }
+    cache.pageNumber = unit.pageNumber;
+    cache.canvas = canvas;
+    cache.source = source;
+  }
+
+  let target = canvas;
+  if (unit.half) {
+    const parts = splitCanvas(canvas, options.splitRatio);
+    target = unit.half === 'left' ? parts.left : parts.right;
+  }
+  return { canvas: target, source };
+}
+
+export async function renderUnitImage(
+  doc: PDFDocumentProxy,
+  unit: ExtractUnit,
+  options: RenderOptions,
+  cache: PageCanvasCache,
+): Promise<PageImage> {
+  const { canvas, source } = await renderUnitCanvas(doc, unit, options, cache);
+  return {
+    dataUrl: canvasToPngDataUrl(canvas),
+    mimeType: 'image/png',
+    width: canvas.width,
+    height: canvas.height,
+    source,
+  };
+}
+
 export async function renderUnitJpegBase64(
   doc: PDFDocumentProxy,
   unit: ExtractUnit,
   options: RenderOptions,
   cache: PageCanvasCache,
 ): Promise<string> {
-  let canvas = cache.canvas;
-  if (!canvas || cache.pageNumber !== unit.pageNumber) {
-    canvas = await renderPageCanvas(doc, unit.pageNumber, 1600, options.highContrast, options.upscale);
-    cache.pageNumber = unit.pageNumber;
-    cache.canvas = canvas;
-  }
-  let target = canvas;
-  if (unit.half) {
-    const parts = splitCanvas(canvas, options.splitRatio);
-    target = unit.half === 'left' ? parts.left : parts.right;
-  }
-  return canvasToJpegBase64(target, 0.92);
+  const { canvas } = await renderUnitCanvas(doc, unit, options, cache);
+  return canvasToJpegBase64(canvas, 0.92);
 }

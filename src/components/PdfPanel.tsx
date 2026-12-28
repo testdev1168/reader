@@ -50,14 +50,16 @@ interface PdfPanelProps {
   onExtract: () => void;
 }
 
-type PageStatus = 'done' | 'pending' | 'error' | null;
+type PageStatus = 'done' | 'pending' | 'error' | 'review' | null;
 
 function pageStatus(units: ExtractUnit[], page: number): PageStatus {
   const pageUnits = units.filter((u) => u.pageNumber === page);
   if (pageUnits.length === 0) return null;
   if (pageUnits.some((u) => u.status === 'error')) return 'error';
   if (pageUnits.some((u) => u.status === 'pending')) return 'pending';
-  if (pageUnits.every((u) => u.status === 'done')) return 'done';
+  if (pageUnits.every((u) => u.status === 'done')) {
+    return pageUnits.some((u) => u.result?.needsReview && !u.reviewed) ? 'review' : 'done';
+  }
   return null;
 }
 
@@ -401,6 +403,12 @@ export function PdfPanel(props: PdfPanelProps) {
                   </button>
                   {status === 'done' && (
                     <CheckCircle2 className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-slate-900 text-emerald-400" />
+                  )}
+                  {status === 'review' && (
+                    <AlertTriangle
+                      className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-slate-900 text-amber-400"
+                      aria-label={`${page}페이지 검수 필요`}
+                    />
                   )}
                   {status === 'pending' && (
                     <Loader2 className="absolute -bottom-1 -right-1 h-4 w-4 animate-spin rounded-full bg-slate-900 text-cyan-400" />

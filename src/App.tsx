@@ -264,6 +264,9 @@ export default function App() {
             doneCount={extraction.doneCount}
             failedCount={extraction.failedCount}
             errorMessages={errorMessages}
+            units={extraction.units}
+            reviewPendingCount={extraction.reviewPendingCount}
+            onToggleReviewed={extraction.toggleReviewed}
             onPause={extraction.pause}
             onResume={extraction.resume}
             onCancel={extraction.cancel}
