@@ -132,6 +132,15 @@ async function findFullPageImage(page: PDFPageProxy): Promise<PdfImageObject | n
       transform: pdfjsLib.OPS.transform,
       dependency: pdfjsLib.OPS.dependency,
       paintImage: pdfjsLib.OPS.paintImageXObject,
+      rectangle: pdfjsLib.OPS.rectangle,
+      constructPath: pdfjsLib.OPS.constructPath,
+      clip: pdfjsLib.OPS.clip,
+      eoClip: pdfjsLib.OPS.eoClip,
+      endPath: pdfjsLib.OPS.endPath,
+      fill: pdfjsLib.OPS.fill,
+      setFillRGBColor: pdfjsLib.OPS.setFillRGBColor,
+      setStrokeRGBColor: pdfjsLib.OPS.setStrokeRGBColor,
+      setGState: pdfjsLib.OPS.setGState,
     },
     { view: page.view, rotate: page.rotate, userUnit: page.userUnit },
   );
@@ -146,6 +155,8 @@ function drawImageObject(canvas: HTMLCanvasElement, image: PdfImageObject): void
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('캔버스를 초기화할 수 없습니다.');
   if (image.bitmap) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image.bitmap, 0, 0, canvas.width, canvas.height);
     return;
   }

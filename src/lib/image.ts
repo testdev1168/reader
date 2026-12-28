@@ -1,4 +1,10 @@
 type ImageMatrix = [number, number, number, number, number, number];
+type Bounds = [number, number, number, number];
+
+interface GraphicsState {
+  matrix: ImageMatrix;
+  fillColor: number[] | null;
+}
 
 export interface ImageOperatorCodes {
   save: number;
@@ -6,6 +12,15 @@ export interface ImageOperatorCodes {
   transform: number;
   dependency: number;
   paintImage: number;
+  rectangle: number;
+  constructPath: number;
+  clip: number;
+  eoClip: number;
+  endPath: number;
+  fill: number;
+  setFillRGBColor: number;
+  setStrokeRGBColor: number;
+  setGState: number;
 }
 
 export interface PageImageGeometry {
@@ -50,15 +65,58 @@ function isMatrix(value: unknown): value is ImageMatrix {
   );
 }
 
+function getPageBounds(view: readonly number[]): Bounds | null {
+  if (view.length !== 4 || !view.every((value) => Number.isFinite(value))) return null;
+  const bounds: Bounds = [
+    Math.min(view[0], view[2]),
+    Math.min(view[1], view[3]),
+    Math.max(view[0], view[2]),
+    Math.max(view[1], view[3]),
+  ];
+  return bounds[2] > bounds[0] && bounds[3] > bounds[1] ? bounds : null;
+}
+
+function getTransformedBounds(rect: readonly number[], matrix: ImageMatrix): Bounds {
+  const [x, y, width, height] = rect;
+  const points = [
+    [x, y],
+    [x + width, y],
+    [x, y + height],
+    [x + width, y + height],
+  ];
+  const transformed = points.map(([px, py]) => [
+    px * matrix[0] + py * matrix[2] + matrix[4],
+    px * matrix[1] + py * matrix[3] + matrix[5],
+  ]);
+  const xs = transformed.map(([px]) => px);
+  const ys = transformed.map(([, py]) => py);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+function matchesPageBounds(bounds: Bounds, view: readonly number[]): boolean {
+  const page = getPageBounds(view);
+  if (!page) return false;
+  const pageWidth = page[2] - page[0];
+  const pageHeight = page[3] - page[1];
+  const toleranceX = pageWidth * GEOMETRY_TOLERANCE;
+  const toleranceY = pageHeight * GEOMETRY_TOLERANCE;
+  return (
+    Math.abs(bounds[0] - page[0]) <= toleranceX &&
+    Math.abs(bounds[1] - page[1]) <= toleranceY &&
+    Math.abs(bounds[2] - page[2]) <= toleranceX &&
+    Math.abs(bounds[3] - page[3]) <= toleranceY
+  );
+}
+
 function matchesFullPage(
   matrix: ImageMatrix,
   imageWidth: number,
   imageHeight: number,
   view: readonly number[],
 ): boolean {
+  const page = getPageBounds(view);
   if (
-    view.length !== 4 ||
-    !view.every((value) => Number.isFinite(value)) ||
+    !page ||
     !Number.isFinite(imageWidth) ||
     !Number.isFinite(imageHeight) ||
     imageWidth <= 0 ||
@@ -66,43 +124,66 @@ function matchesFullPage(
     Math.abs(matrix[1]) > MATRIX_EPSILON ||
     Math.abs(matrix[2]) > MATRIX_EPSILON ||
     matrix[0] <= 0 ||
-    matrix[3] <= 0
+    matrix[3] <= 0 ||
+    !matchesPageBounds(getTransformedBounds([0, 0, 1, 1], matrix), view)
   ) {
     return false;
   }
 
-  const left = Math.min(view[0], view[2]);
-  const right = Math.max(view[0], view[2]);
-  const bottom = Math.min(view[1], view[3]);
-  const top = Math.max(view[1], view[3]);
-  const pageWidth = right - left;
-  const pageHeight = top - bottom;
-  if (pageWidth <= 0 || pageHeight <= 0) return false;
-
-  const imageLeft = matrix[4];
-  const imageBottom = matrix[5];
-  const imageRight = imageLeft + matrix[0];
-  const imageTop = imageBottom + matrix[3];
-  const toleranceX = pageWidth * GEOMETRY_TOLERANCE;
-  const toleranceY = pageHeight * GEOMETRY_TOLERANCE;
-  if (
-    Math.abs(imageLeft - left) > toleranceX ||
-    Math.abs(imageRight - right) > toleranceX ||
-    Math.abs(imageBottom - bottom) > toleranceY ||
-    Math.abs(imageTop - top) > toleranceY
-  ) {
-    return false;
-  }
-
-  const pageRatio = pageWidth / pageHeight;
+  const pageRatio = (page[2] - page[0]) / (page[3] - page[1]);
   const imageRatio = imageWidth / imageHeight;
   const ratioDifference = Math.max(pageRatio / imageRatio, imageRatio / pageRatio);
   return ratioDifference <= 1 + GEOMETRY_TOLERANCE;
 }
 
+function isFullPageRectangle(
+  args: unknown,
+  codes: ImageOperatorCodes,
+  matrix: ImageMatrix,
+  view: readonly number[],
+): boolean {
+  if (!Array.isArray(args) || args.length < 2) return false;
+  const [operators, rect] = args;
+  if (
+    !Array.isArray(operators) ||
+    operators.length !== 1 ||
+    operators[0] !== codes.rectangle ||
+    !Array.isArray(rect) ||
+    rect.length !== 4 ||
+    !rect.every((value) => typeof value === 'number' && Number.isFinite(value))
+  ) {
+    return false;
+  }
+  const [x, y, width, height] = rect;
+  if (width === 0 || height === 0) return false;
+  return matchesPageBounds(getTransformedBounds([x, y, width, height], matrix), view);
+}
+
+function colorValues(value: unknown): number[] | null {
+  if (!Array.isArray(value) && !ArrayBuffer.isView(value)) return null;
+  const values = Array.from(value as ArrayLike<number>);
+  return values.length === 3 && values.every((part) => Number.isFinite(part) && part >= 0 && part <= 255)
+    ? values
+    : null;
+}
+
+function isSafeGState(args: unknown): boolean {
+  if (!Array.isArray(args) || args.length !== 1) return false;
+  const settings: unknown = args[0];
+  if (!Array.isArray(settings) || settings.length === 0) return false;
+  return settings.every((setting) => {
+    if (!Array.isArray(setting) || setting.length !== 2) return false;
+    const [key, value] = setting;
+    if (key === 'BM') return value === 'source-over';
+    if (key === 'ca' || key === 'CA') return value === 1;
+    if (key === 'SMask') return value === false;
+    return false;
+  });
+}
+
 export function findFullPageImageCandidate(
   fnArray: readonly number[],
-  argsArray: readonly (readonly unknown[] | null)[],
+  argsArray: readonly unknown[],
   codes: ImageOperatorCodes,
   page: PageImageGeometry,
 ): FullPageImageCandidate | null {
@@ -115,27 +196,61 @@ export function findFullPageImageCandidate(
     return null;
   }
 
-  let matrix = IDENTITY_MATRIX;
-  const stack: ImageMatrix[] = [];
+  let state: GraphicsState = { matrix: IDENTITY_MATRIX, fillColor: null };
+  const stack: GraphicsState[] = [];
   let candidate: FullPageImageCandidate | null = null;
+  let fullPagePath = false;
 
   for (let index = 0; index < fnArray.length; index++) {
     const operator = fnArray[index];
     const args = argsArray[index];
     if (operator === codes.save) {
-      stack.push([...matrix] as ImageMatrix);
+      stack.push({ matrix: [...state.matrix] as ImageMatrix, fillColor: state.fillColor });
       continue;
     }
     if (operator === codes.restore) {
       const previous = stack.pop();
       if (!previous) return null;
-      matrix = previous;
+      state = previous;
       continue;
     }
     if (operator === codes.dependency) continue;
     if (operator === codes.transform) {
       if (!isMatrix(args)) return null;
-      matrix = multiplyMatrices(matrix, args);
+      state = { ...state, matrix: multiplyMatrices(state.matrix, args) };
+      continue;
+    }
+    if (operator === codes.constructPath) {
+      if (candidate) return null;
+      fullPagePath = isFullPageRectangle(args, codes, state.matrix, page.view);
+      if (!fullPagePath) return null;
+      continue;
+    }
+    if (operator === codes.clip || operator === codes.eoClip) {
+      if (candidate || !fullPagePath) return null;
+      continue;
+    }
+    if (operator === codes.endPath) {
+      fullPagePath = false;
+      continue;
+    }
+    if (operator === codes.setFillRGBColor) {
+      const fillColor = colorValues(args);
+      if (!fillColor) return null;
+      state = { ...state, fillColor };
+      continue;
+    }
+    if (operator === codes.setStrokeRGBColor) {
+      if (!colorValues(args)) return null;
+      continue;
+    }
+    if (operator === codes.setGState) {
+      if (!isSafeGState(args)) return null;
+      continue;
+    }
+    if (operator === codes.fill) {
+      if (candidate || !fullPagePath || !state.fillColor?.every((part) => part === 255)) return null;
+      fullPagePath = false;
       continue;
     }
     if (operator === codes.paintImage) {
@@ -146,7 +261,7 @@ export function findFullPageImageCandidate(
         id.length === 0 ||
         typeof width !== 'number' ||
         typeof height !== 'number' ||
-        !matchesFullPage(matrix, width, height, page.view)
+        !matchesFullPage(state.matrix, width, height, page.view)
       ) {
         return null;
       }
