@@ -1,8 +1,6 @@
 import type { ReaderSettings } from '../types';
-import { DEFAULT_MODEL } from './mistral';
 
 const API_KEY_STORAGE = 'booktomd:mistral-api-key';
-const MODEL_STORAGE = 'booktomd:mistral-model';
 const READER_STORAGE = 'booktomd:reader-settings';
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
@@ -18,14 +16,6 @@ export function loadApiKey(): string {
 export function saveApiKey(key: string): void {
   if (key) localStorage.setItem(API_KEY_STORAGE, key);
   else localStorage.removeItem(API_KEY_STORAGE);
-}
-
-export function loadModel(): string {
-  return localStorage.getItem(MODEL_STORAGE) ?? DEFAULT_MODEL;
-}
-
-export function saveModel(model: string): void {
-  localStorage.setItem(MODEL_STORAGE, model);
 }
 
 export function loadReaderSettings(): ReaderSettings {
