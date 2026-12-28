@@ -205,7 +205,7 @@ export function ViewerPanel({
                   : stage === 'rendering'
                     ? `페이지 이미지 렌더링 중... 처리 ${progress.done}/${progress.total} · 성공 ${doneCount}/${progress.total}`
                     : stage === 'requesting'
-                      ? `Mistral OCR 응답 대기 중... 처리 ${progress.done}/${progress.total} · 성공 ${doneCount}/${progress.total}`
+                      ? `Mistral 응답 대기 중... 처리 ${progress.done}/${progress.total} · 성공 ${doneCount}/${progress.total}`
                       : `페이지 추출 중... 처리 ${progress.done}/${progress.total} · 성공 ${doneCount}/${progress.total}`
                 : cancelled
                   ? `변환 취소됨 (처리 ${progress.done}/${progress.total}, 성공 ${doneCount}/${progress.total})`

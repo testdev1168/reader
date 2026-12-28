@@ -1,11 +1,26 @@
+import type { Half } from '../types';
+
 export const OCR_MODEL = 'mistral-ocr-latest';
+export const VISION_MODEL = 'mistral-5-0-flash';
 export const OCR_TIMEOUT_MS = 45_000;
+export const VISION_TIMEOUT_MS = 90_000;
 export const API_KEY_TIMEOUT_MS = 10_000;
 
 const OCR_TIMEOUT_MESSAGE =
   'Mistral OCR 응답이 45초 안에 오지 않아 요청을 취소했습니다. 네트워크 연결을 확인한 후 실패한 페이지만 다시 시도해 주세요.';
+const VISION_TIMEOUT_MESSAGE =
+  'Mistral Vision 응답이 90초 안에 오지 않아 요청을 취소했습니다. 네트워크 연결을 확인한 후 실패한 페이지만 다시 시도해 주세요.';
 const API_KEY_TIMEOUT_MESSAGE = '연결 확인이 10초 안에 끝나지 않았습니다. 네트워크 연결을 확인한 후 다시 시도해 주세요.';
 const NETWORK_ERROR_MESSAGE = '네트워크 오류가 발생했습니다. 인터넷 연결과 Mistral API 접근 가능 여부를 확인해 주세요.';
+
+const SYSTEM_PROMPT = `당신은 책 스캔 이미지를 읽기 편한 마크다운으로 변환하는 OCR 엔진입니다. 아래 규칙을 엄격히 따르세요.
+
+1. 원문 유지: 내용을 요약하거나 생략하지 말고 보이는 그대로 추출합니다.
+2. 책 노이즈 제거: 페이지 상·하단의 반복 머리글(책 제목, 챕터명), 쪽 번호(예: - 42 -), 손가락·그림자 등 본문과 무관한 요소는 제외합니다.
+3. 문장 이어붙이기: 줄바꿈으로 중간에 끊긴 한 문장은 자연스럽게 이어 붙이고, 실제 문단이 바뀔 때만 빈 줄로 구분합니다. 하이픈(-)으로 끊긴 영단어는 하나로 합칩니다.
+4. 구조 보존: 장/절 제목(#, ##), 인용구(>), 목록(-, 1.), 표(|), 코드 블록(\`\`\`)은 마크다운 문법으로 정확히 재현합니다.
+5. 판독 불가: 곡면이나 빛 반사로 안 보이는 글자는 추측하지 말고 [판독 불가]로 표시합니다.
+6. 출력 형식: 인사말이나 부연 설명 없이 순수 마크다운 결과만 반환합니다.`;
 
 type MistralErrorKind = 'api' | 'network' | 'timeout' | 'empty';
 
@@ -23,14 +38,14 @@ export class MistralError extends Error {
 
 function mapApiError(status: number, apiMessage: string): string {
   const suffix = apiMessage ? ` (${apiMessage})` : '';
-  if (status === 400) return `OCR 요청 형식이 올바르지 않습니다. 이미지 형식을 확인해 주세요.${suffix}`;
+  if (status === 400) return `요청 형식이나 모델 설정이 올바르지 않습니다. 모델과 이미지 형식을 확인해 주세요.${suffix}`;
   if (status === 401) return 'Mistral API 키가 유효하지 않거나 만료되었습니다. 키를 확인해 주세요.';
   if (status === 402) return 'API 크레딧 또는 결제 설정이 필요합니다. Mistral Console에서 확인해 주세요.';
-  if (status === 403) return 'Mistral OCR API에 접근할 권한이 없습니다. 플랜과 키 권한을 확인해 주세요.';
-  if (status === 404) return 'Mistral OCR API 또는 모델을 찾을 수 없습니다. 잠시 후 다시 시도해 주세요.';
+  if (status === 403) return '이 모델 또는 API에 접근할 권한이 없습니다. 플랜과 키 권한을 확인해 주세요.';
+  if (status === 404) return 'API 또는 모델을 찾을 수 없습니다. 모델 설정을 확인해 주세요.';
   if (status === 429) return '사용량 또는 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.';
-  if (status >= 500) return 'Mistral OCR 서버 오류가 발생했습니다. 잠시 후 재시도해 주세요.';
-  return `Mistral OCR API 오류 (HTTP ${status})${suffix}`;
+  if (status >= 500) return 'Mistral 서버 오류가 발생했습니다. 잠시 후 재시도해 주세요.';
+  return `Mistral API 오류 (HTTP ${status})${suffix}`;
 }
 
 async function readApiError(res: Response): Promise<string> {
@@ -147,6 +162,73 @@ export async function extractMarkdownFromImage(
   });
 }
 
+export async function extractMarkdownWithVision(
+  apiKey: string,
+  jpegBase64: string,
+  half: Half | null,
+  signal: AbortSignal,
+): Promise<string> {
+  const hint =
+    half === 'left'
+      ? '이 이미지는 두 페이지 펼침 스캔의 왼쪽 절반입니다.'
+      : half === 'right'
+        ? '이 이미지는 두 페이지 펼침 스캔의 오른쪽 절반입니다.'
+        : '이 이미지는 책 스캔 페이지이며 읽기 순서가 여러 단으로 나뉘어 있을 수 있습니다. 원문의 열과 문단 흐름을 유지해 주세요.';
+
+  return withTimeout(signal, VISION_TIMEOUT_MS, VISION_TIMEOUT_MESSAGE, async (requestSignal) => {
+    const res = await fetch('https://api.mistral.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: VISION_MODEL,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: `${hint} 시스템 지침에 따라 마크다운으로 변환해 주세요.` },
+              {
+                type: 'image_url',
+                image_url: `data:image/jpeg;base64,${jpegBase64}`,
+              },
+            ],
+          },
+        ],
+        temperature: 1.0,
+        reasoning_effort: 'low',
+      }),
+      signal: requestSignal,
+    });
+
+    if (!res.ok) {
+      throw new MistralError(mapApiError(res.status, await readApiError(res)), res.status);
+    }
+
+    const data = (await res.json()) as {
+      choices?: {
+        message?: {
+          content?: string | { type?: string; text?: string }[] | null;
+        };
+      }[];
+    };
+    const content = data.choices?.[0]?.message?.content;
+    const text = (typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content.map((part) => part.text ?? '').join('')
+        : ''
+    ).trim();
+    if (!text) {
+      throw new MistralError('Vision 응답에서 텍스트를 찾지 못했습니다. 해당 페이지만 다시 시도해 주세요.', undefined, 'empty');
+    }
+    return text;
+  });
+}
+
 export async function validateApiKey(apiKey: string): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await withTimeout(new AbortController().signal, API_KEY_TIMEOUT_MS, API_KEY_TIMEOUT_MESSAGE, async (signal) =>
@@ -158,7 +240,7 @@ export async function validateApiKey(apiKey: string): Promise<{ ok: boolean; mes
         signal,
       }),
     );
-    if (res.ok) return { ok: true, message: '연결 성공! 사용 가능한 Mistral API 키입니다. OCR 권한과 잔액은 변환 시 확인됩니다.' };
+    if (res.ok) return { ok: true, message: '연결 성공! 사용 가능한 Mistral API 키입니다. 모델 접근 권한과 잔액은 변환 시 확인됩니다.' };
     if (res.status === 401) return { ok: false, message: '키가 유효하지 않거나 만료되었습니다.' };
     if (res.status === 403) return { ok: false, message: '키에 API 조회 권한이 없습니다.' };
     return { ok: false, message: `확인 실패 (HTTP ${res.status}). 잠시 후 다시 시도해 주세요.` };
